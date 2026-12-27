@@ -1,0 +1,44 @@
+name: Installateur Windows
+
+# Pull request : fabrique et teste l'installateur.
+# Tag vX.Y.Z : fait la même chose, puis crée une release en brouillon à publier à la main.
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Vérifier que le tag correspond à la version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm run dist
+      - name: Installer et tester l'application
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem dist_electron/*Setup*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Get-ChildItem "$env:LOCALAPPDATA/Programs" -Recurse -Filter 'Color Picker Pro.exe' | Select-Object -First 1
+          if (-not $exe) { throw 'Application non installée' }
+          node scripts/smoke.mjs $exe.FullName
+      - name: Créer la release en brouillon
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist_electron/*Setup*.exe dist_electron/*.blockmap dist_electron/latest.yml --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

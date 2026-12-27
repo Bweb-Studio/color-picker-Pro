@@ -19,11 +19,12 @@ npm test
 
 ## Publier une version
 
-1. Augmenter `version` dans `package.json` et mettre à jour `updateNote2` à `updateNote4` dans `src/locales/`.
-2. Envoyer le code sur GitHub, sinon le tag de la version ne correspondra pas au code.
-3. Sous Windows :
-   - `npm run dist` crée l'installateur dans `dist_electron/`, sans rien publier ;
-   - `npm run release` le crée et le publie dans les releases GitHub (variable `GH_TOKEN` requise). Les apps installées se mettent alors à jour toutes seules.
+1. Augmenter `version` dans `package.json` et `package-lock.json` (`npm version patch --no-git-tag-version`), et mettre à jour `updateNote2` à `updateNote4` dans `src/locales/`.
+2. Envoyer le code sur `main`, puis créer le tag : `git tag v1.2.6 && git push origin v1.2.6`.
+3. GitHub fabrique l'installateur Windows, le teste et crée une release en brouillon.
+4. Cliquer sur « Publish release » : les apps installées se mettent à jour toutes seules.
+
+`npm run dist` crée aussi l'installateur en local, sous Windows, sans rien publier.
 
 ## Organisation
 

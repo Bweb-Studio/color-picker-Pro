@@ -1,28 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { XMarkIcon } from '@heroicons/react/24/outline';
-import { hexToRgb, rgbToHsl, hslToRgb, rgbToHex } from '../utils/colorUtils';
+import { hexToRgb, rgbToHslExact, hslToRgb, rgbToHex } from '../utils/colorUtils';
 
 const ColorMixer = ({ initialHex, onReplace, onSaveNew, onClose }) => {
-    // We will operate primarily in HSL for sliders, but sync with RGB
-    const [h, setH] = useState(0);
-    const [s, setS] = useState(0);
-    const [l, setL] = useState(0);
-
-    useEffect(() => {
-        const rgb = hexToRgb(initialHex);
-        if (rgb) {
-            const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
-            setH(hsl.h);
-            setS(hsl.s);
-            setL(hsl.l);
-        }
-    }, [initialHex]);
-
-    const handleHslChange = (newH, newS, newL) => {
-        setH(newH);
-        setS(newS);
-        setL(newL);
-    };
+    const { t } = useTranslation();
+    // TSL non arrondi : rouvrir une couleur sans la toucher la laisse identique
+    const [{ h, s, l }, setHsl] = useState(() => {
+        const { r, g, b } = hexToRgb(initialHex) || { r: 0, g: 0, b: 0 };
+        return rgbToHslExact(r, g, b);
+    });
 
     const currentRgb = hslToRgb(h, s, l);
     const currentHex = rgbToHex(currentRgb.r, currentRgb.g, currentRgb.b);
@@ -33,7 +20,7 @@ const ColorMixer = ({ initialHex, onReplace, onSaveNew, onClose }) => {
                 {/* Header */}
                 <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 dark:border-neutral-700 bg-gray-50 dark:bg-neutral-900/50">
                     <h3 className="text-sm font-bold text-gray-900 dark:text-white flex items-center gap-2">
-                        Mixeur de Couleurs
+                        {t('colorMixerTitle')}
                     </h3>
                     <button onClick={onClose} className="p-1 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 transition-colors">
                         <XMarkIcon className="w-5 h-5" />
@@ -54,14 +41,14 @@ const ColorMixer = ({ initialHex, onReplace, onSaveNew, onClose }) => {
                     {/* Hue */}
                     <div className="space-y-1">
                         <div className="flex justify-between text-xs font-bold text-gray-600 dark:text-gray-400">
-                            <span>Teinte (Hue)</span>
-                            <span>{h}°</span>
+                            <span>{t('hue')}</span>
+                            <span>{Math.round(h)}°</span>
                         </div>
                         <input
                             type="range"
                             min="0" max="360"
                             value={h}
-                            onChange={(e) => handleHslChange(Number(e.target.value), s, l)}
+                            onChange={(e) => setHsl({ h: Number(e.target.value), s, l })}
                             className="w-full h-2 rounded-lg appearance-none cursor-pointer"
                             style={{ background: 'linear-gradient(to right, #ff0000, #ffff00, #00ff00, #00ffff, #0000ff, #ff00ff, #ff0000)' }}
                         />
@@ -70,14 +57,14 @@ const ColorMixer = ({ initialHex, onReplace, onSaveNew, onClose }) => {
                     {/* Saturation */}
                     <div className="space-y-1">
                         <div className="flex justify-between text-xs font-bold text-gray-600 dark:text-gray-400">
-                            <span>Saturation</span>
-                            <span>{s}%</span>
+                            <span>{t('saturation')}</span>
+                            <span>{Math.round(s)}%</span>
                         </div>
                         <input
                             type="range"
                             min="0" max="100"
                             value={s}
-                            onChange={(e) => handleHslChange(h, Number(e.target.value), l)}
+                            onChange={(e) => setHsl({ h, s: Number(e.target.value), l })}
                             className="w-full h-2 rounded-lg appearance-none cursor-pointer"
                             style={{ background: `linear-gradient(to right, hsl(${h}, 0%, ${l}%), hsl(${h}, 100%, ${l}%))` }}
                         />
@@ -86,14 +73,14 @@ const ColorMixer = ({ initialHex, onReplace, onSaveNew, onClose }) => {
                     {/* Lightness */}
                     <div className="space-y-1">
                         <div className="flex justify-between text-xs font-bold text-gray-600 dark:text-gray-400">
-                            <span>Luminosité</span>
-                            <span>{l}%</span>
+                            <span>{t('lightness')}</span>
+                            <span>{Math.round(l)}%</span>
                         </div>
                         <input
                             type="range"
                             min="0" max="100"
                             value={l}
-                            onChange={(e) => handleHslChange(h, s, Number(e.target.value))}
+                            onChange={(e) => setHsl({ h, s, l: Number(e.target.value) })}
                             className="w-full h-2 rounded-lg appearance-none cursor-pointer"
                             style={{ background: `linear-gradient(to right, #000000, hsl(${h}, ${s}%, 50%), #ffffff)` }}
                         />
@@ -106,13 +93,13 @@ const ColorMixer = ({ initialHex, onReplace, onSaveNew, onClose }) => {
                         onClick={() => onReplace(currentHex)}
                         className="flex-1 px-3 py-2 text-xs font-bold rounded-lg bg-yellow-500 text-white hover:bg-yellow-600 shadow-sm transition-colors"
                     >
-                        Remplacer
+                        {t('replaceColor')}
                     </button>
                     <button
                         onClick={() => onSaveNew(currentHex)}
                         className="flex-1 px-3 py-2 text-xs font-bold rounded-lg bg-blue-500 text-white hover:bg-blue-600 shadow-sm transition-colors"
                     >
-                        Créer Nouvelle
+                        {t('createNewColor')}
                     </button>
                 </div>
             </div>

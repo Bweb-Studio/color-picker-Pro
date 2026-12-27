@@ -1,16 +1,32 @@
-# React + Vite
+# Color Picker Pro
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Pipette à couleurs de bureau pour Windows : capture d'une couleur sur n'importe quel écran, codes HEX / RGB / HSL / CMYK, dégradés, palettes, extraction des couleurs d'une image, export CSS, JSON, Tailwind et texte. Interface en français, anglais, espagnol et allemand.
 
-Currently, two official plugins are available:
+## Raccourcis
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- `Espace` : démarrer ou arrêter la capture
+- `Ctrl+Maj+Espace` : pareil, depuis n'importe quel logiciel
+- `Échap` : arrêter la capture
 
-## React Compiler
+## Développement
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+npm install
+npm run electron:dev   # lance l'app avec rechargement automatique
+npm run lint
+npm test
+```
 
-## Expanding the ESLint configuration
+## Publier une version
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+1. Augmenter `version` dans `package.json` et mettre à jour `updateNote2` à `updateNote4` dans `src/locales/`.
+2. Envoyer le code sur GitHub, sinon le tag de la version ne correspondra pas au code.
+3. Sous Windows :
+   - `npm run dist` crée l'installateur dans `dist_electron/`, sans rien publier ;
+   - `npm run release` le crée et le publie dans les releases GitHub (variable `GH_TOKEN` requise). Les apps installées se mettent alors à jour toutes seules.
+
+## Organisation
+
+- `electron/` : process principal (fenêtres, capture d'écran, mises à jour) et preload
+- `src/` : interface React
+- `tests/` : tests des calculs de couleurs et des exports

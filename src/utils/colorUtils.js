@@ -10,7 +10,8 @@ export const hexToRgb = (hex) => {
         : null;
 };
 
-export const rgbToHsl = (r, g, b) => {
+// Valeurs non arrondies, pour repasser en RVB sans perte
+export const rgbToHslExact = (r, g, b) => {
     r /= 255;
     g /= 255;
     b /= 255;
@@ -32,11 +33,12 @@ export const rgbToHsl = (r, g, b) => {
         h /= 6;
     }
 
-    return {
-        h: Math.round(h * 360),
-        s: Math.round(s * 100),
-        l: Math.round(l * 100)
-    };
+    return { h: h * 360, s: s * 100, l: l * 100 };
+};
+
+export const rgbToHsl = (r, g, b) => {
+    const { h, s, l } = rgbToHslExact(r, g, b);
+    return { h: Math.round(h) % 360, s: Math.round(s), l: Math.round(l) };
 };
 
 export const rgbToCmyk = (r, g, b) => {
@@ -79,36 +81,7 @@ export const hslToRgb = (h, s, l) => {
 };
 
 export const rgbToHex = (r, g, b) => {
-    return "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1).toUpperCase();
-};
-
-// Generate Scientific Harmonies
-export const generateHarmonies = (hex) => {
-    const rgb = hexToRgb(hex);
-    if (!rgb) return ['#000000', '#000000', '#000000'];
-
-    const hsl = rgbToHsl(rgb.r, rgb.g, rgb.b);
-    const { h, s, l } = hsl; // h is 0-360
-
-    const shiftHue = (deg) => (h + deg + 360) % 360;
-
-    // Convert HSL back to Hex for display
-    const toHex = (h, s, l) => {
-        l /= 100;
-        const a = s * Math.min(l, 1 - l) / 100;
-        const f = n => {
-            const k = (n + h / 30) % 12;
-            const color = l - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-            return Math.round(255 * color).toString(16).padStart(2, '0');
-        };
-        return `#${f(0)}${f(8)}${f(4)}`.toUpperCase();
-    };
-
-    return [
-        toHex(shiftHue(180), s, l), // Complementary (Opposite)
-        toHex(shiftHue(150), s, l), // Split Complementary Left
-        toHex(shiftHue(210), s, l)  // Split Complementary Right
-    ];
+    return "#" + (1 << 24 | r << 16 | g << 8 | b).toString(16).slice(1);
 };
 
 export const getContrastColor = (hexColor) => {

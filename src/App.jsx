@@ -1,28 +1,32 @@
 
 import React, { useState, useEffect, useRef } from 'react';
+import { useTranslation } from 'react-i18next';
 import ColorWidget from './components/ColorWidget';
 import Overlay from './components/Overlay';
 
 function App() {
   const [isOpen, setIsOpen] = useState(true);
-  const [isOverlay, setIsOverlay] = useState(false);
+  const [isOverlay] = useState(() => window.location.hash === '#/overlay');
+  const { t } = useTranslation();
 
   // Drag State
   const isDragging = useRef(false);
   const lastPointerPos = useRef({ x: 0, y: 0 });
   const dragStartPos = useRef({ x: 0, y: 0 });
 
+  // Un fichier déposé hors de la zone d'image est ignoré
   useEffect(() => {
-    const checkHash = () => {
-      if (window.location.hash === '#/overlay') {
-        setIsOverlay(true);
-      } else {
-        setIsOverlay(false);
-      }
+    const ignoreDrop = (e) => {
+      if (e.defaultPrevented) return;
+      e.preventDefault();
+      if (e.type === 'dragover') e.dataTransfer.dropEffect = 'none';
     };
-    checkHash();
-    window.addEventListener('hashchange', checkHash);
-    return () => window.removeEventListener('hashchange', checkHash);
+    window.addEventListener('dragover', ignoreDrop);
+    window.addEventListener('drop', ignoreDrop);
+    return () => {
+      window.removeEventListener('dragover', ignoreDrop);
+      window.removeEventListener('drop', ignoreDrop);
+    };
   }, []);
 
   useEffect(() => {
@@ -107,7 +111,7 @@ function App() {
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
           className="w-14 h-14 bg-white dark:bg-neutral-800 border-2 border-gray-300 dark:border-neutral-600 rounded-2xl shadow-xl flex items-center justify-center relative select-none active:scale-95 transition-transform touch-none"
-          title="Drag to Move, Click to Open"
+          title={t('dragToMove')}
         >
           <img
             src="./icon.png"

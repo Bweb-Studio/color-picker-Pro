@@ -1,14 +1,16 @@
 
 import React from 'react';
-import { StarIcon as StarIconSolid } from '@heroicons/react/24/solid';
+import { CheckIcon, StarIcon as StarIconSolid } from '@heroicons/react/24/solid';
 import { StarIcon as StarIconOutline, TrashIcon, PencilIcon } from '@heroicons/react/24/outline';
+import { useTranslation } from 'react-i18next';
 import { getColorName } from '../utils/colorNaming';
 
 const HistoryList = ({ history, onSelect, onTogglePin, onDelete, gradientSelection = [], onToggleGradientSelect, onEditColor }) => {
+    const { t, i18n } = useTranslation();
     if (history.length === 0) {
         return (
             <div className="text-gray-400 text-xs text-center py-4 flex-1 flex items-center justify-center">
-                Aucune couleur récente
+                {t('noRecentColors')}
             </div>
         );
     }
@@ -16,13 +18,9 @@ const HistoryList = ({ history, onSelect, onTogglePin, onDelete, gradientSelecti
     return (
         <div className="flex flex-col gap-2 p-2 flex-1 h-full overflow-y-auto scrollbar-hide">
             {history.map((item, index) => {
-                const isObj = typeof item === 'object';
-                const hex = isObj ? item.hex : item;
-                const isPinned = isObj && item.pinned;
-                const isGradient = isObj && item.isGradient;
+                const { hex, pinned: isPinned, isGradient } = item;
                 
-                const gradIndex = gradientSelection.indexOf(hex);
-                const isSelectedForGradient = gradIndex !== -1;
+                const isSelectedForGradient = gradientSelection.includes(hex);
 
                 return (
                     <div
@@ -36,7 +34,7 @@ const HistoryList = ({ history, onSelect, onTogglePin, onDelete, gradientSelecti
                                 className={`w-5 h-5 rounded flex items-center justify-center flex-shrink-0 border transition-colors ${isSelectedForGradient ? 'bg-blue-500 border-blue-500 text-white' : 'border-gray-300 dark:border-gray-600 hover:border-blue-400'}`}
                                 onClick={(e) => { e.stopPropagation(); onToggleGradientSelect(hex); }}
                             >
-                                {isSelectedForGradient && <span className="text-[10px] font-bold">{gradIndex + 1}</span>}
+                                {isSelectedForGradient && <CheckIcon className="w-3.5 h-3.5" />}
                             </div>
                         )}
 
@@ -47,13 +45,13 @@ const HistoryList = ({ history, onSelect, onTogglePin, onDelete, gradientSelecti
                             />
                             <div className="flex flex-col min-w-0">
                                 <span className={`text-xs font-mono font-medium truncate ${isSelectedForGradient ? 'text-blue-700 dark:text-blue-400' : isPinned ? 'text-yellow-700 dark:text-yellow-500' : 'text-gray-900 dark:text-white'}`}>
-                                    {isGradient ? 'DÉGRADÉ' : hex.toUpperCase()}
+                                    {isGradient ? t('gradient') : hex.toUpperCase()}
                                 </span>
                                 <div className="flex flex-col">
                                     <span className="text-[10px] text-gray-500 dark:text-gray-400 truncate capitalize leading-tight">
-                                        {isGradient ? `${item.colors.length} couleurs` : getColorName(hex)}
+                                        {isGradient ? `${item.colors.length} ${t('colors')}` : getColorName(hex, i18n.language)}
                                     </span>
-                                    {isObj && item.sourceImage && (
+                                    {item.sourceImage && (
                                         <span className="text-[9px] font-bold text-blue-500 dark:text-blue-400 truncate mt-0.5" title={item.sourceImage}>
                                             {item.sourceImage}
                                         </span>
@@ -71,7 +69,7 @@ const HistoryList = ({ history, onSelect, onTogglePin, onDelete, gradientSelecti
                                         onEditColor(hex);
                                     }}
                                     className="p-1 rounded-full text-gray-400 hover:text-blue-500 opacity-0 group-hover:opacity-100 transition-colors"
-                                    title="Modifier la couleur"
+                                    title={t('editColor')}
                                 >
                                     <PencilIcon className="w-4 h-4" />
                                 </button>
@@ -95,7 +93,7 @@ const HistoryList = ({ history, onSelect, onTogglePin, onDelete, gradientSelecti
                                     onDelete(hex);
                                 }}
                                 className="p-1 rounded-full text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-colors"
-                                title="Supprimer"
+                                title={t('delete')}
                             >
                                 <TrashIcon className="w-4 h-4" />
                             </button>

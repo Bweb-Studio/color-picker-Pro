@@ -1,14 +1,26 @@
-const { app, BrowserWindow, ipcMain, screen, globalShortcut, dialog, desktopCapturer } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, globalShortcut, dialog, desktopCapturer, nativeImage } = require('electron');
 const path = require('path');
-const screenshot = require('screenshot-desktop');
+const { pathToFileURL } = require('url');
 const { autoUpdater } = require('electron-updater');
 
-// Configure auto-updater
-autoUpdater.autoDownload = false;
+// La mise à jour se télécharge en arrière-plan et s'installe au plus tard à la fermeture
+autoUpdater.autoDownload = true;
 autoUpdater.autoInstallOnAppQuit = true;
 
+const APP_URL = app.isPackaged
+    ? pathToFileURL(path.join(app.getAppPath(), 'dist', 'index.html')).href
+    : 'http://localhost:5173/';
+
+const WEB_PREFERENCES = {
+    preload: path.join(__dirname, 'preload.cjs'),
+    nodeIntegration: false,
+    contextIsolation: true
+};
+
 let mainWindow;
-let overlayWindow;
+const overlayWindows = new Map(); // id d'écran -> fenêtre de capture
+let isPicking = false;
+let isQuitting = false;
 
 // --- STATE ---
 let isMinimized = false;
@@ -30,7 +42,6 @@ function createWindow() {
         : path.join(process.resourcesPath, 'icon.ico');
 
     // Load icon using nativeImage for better Windows compatibility
-    const { nativeImage } = require('electron');
     let appIcon = null;
     try {
         appIcon = nativeImage.createFromPath(iconPath);
@@ -52,21 +63,13 @@ function createWindow() {
         alwaysOnTop: true, // BASE LEVEL
         skipTaskbar: false,
         icon: appIcon || iconPath, // Custom icon for taskbar
-        webPreferences: {
-            preload: path.join(__dirname, 'preload.cjs'),
-            nodeIntegration: false,
-            contextIsolation: true
-        }
+        webPreferences: WEB_PREFERENCES
     });
 
-    const startUrl = !app.isPackaged
-        ? 'http://localhost:5173'
-        : `file://${path.join(app.getAppPath(), 'dist', 'index.html')}`;
+    lockNavigation(mainWindow);
+    mainWindow.loadURL(APP_URL);
 
-    mainWindow.loadURL(startUrl);
-
-    // --- PERSISTENT OVERLAY CREATION ---
-    createPersistentOverlay();
+    syncOverlays();
 
     // Position Tracking
     mainWindow.on('move', () => {
@@ -79,7 +82,7 @@ function createWindow() {
                 expandedBounds.x = x;
                 expandedBounds.y = y;
             }
-        } catch (e) { }
+        } catch { /* fenêtre en cours de fermeture */ }
     });
 
     mainWindow.on('closed', () => {
@@ -88,12 +91,17 @@ function createWindow() {
     });
 }
 
-function createPersistentOverlay() {
-    const { width, height } = screen.getPrimaryDisplay().bounds;
+// Un fichier déposé dans la fenêtre ne doit pas remplacer l'application
+function lockNavigation(win) {
+    win.webContents.on('will-navigate', (event, url) => {
+        if (url.split('#')[0] !== APP_URL) event.preventDefault();
+    });
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+}
 
-    overlayWindow = new BrowserWindow({
-        width, height,
-        x: 0, y: 0,
+function createOverlay(display) {
+    const overlay = new BrowserWindow({
+        ...display.bounds,
         transparent: true,
         frame: false,
         fullscreen: true,
@@ -102,28 +110,37 @@ function createPersistentOverlay() {
         resizable: false,
         movable: false,
         alwaysOnTop: true,
-        webPreferences: {
-            preload: path.join(__dirname, 'preload.cjs'),
-            nodeIntegration: false,
-            contextIsolation: true
-        }
+        webPreferences: WEB_PREFERENCES
     });
 
-    const url = !app.isPackaged
-        ? 'http://localhost:5173/#/overlay'
-        : `file://${path.join(app.getAppPath(), 'dist', 'index.html')}#/overlay`;
-    overlayWindow.loadURL(url);
+    lockNavigation(overlay);
+    overlay.loadURL(`${APP_URL}#/overlay`);
 
-    // Prevent closing, just hide
-    overlayWindow.on('close', (e) => {
-        if (mainWindow) {
+    // Alt+F4 pendant une capture : on l'arrête, sans détruire la fenêtre
+    overlay.on('close', (e) => {
+        if (!isQuitting && mainWindow) {
             e.preventDefault();
-            overlayWindow.hide();
-            return false;
+            executeStopPicking();
         }
     });
+    return overlay;
 }
 
+// Garde une fenêtre de capture par écran branché
+function syncOverlays() {
+    const displays = screen.getAllDisplays();
+    for (const [id, overlay] of overlayWindows) {
+        if (!displays.some(d => d.id === id)) {
+            overlayWindows.delete(id);
+            overlay.destroy();
+        }
+    }
+    for (const display of displays) {
+        const overlay = overlayWindows.get(display.id);
+        if (overlay) overlay.setBounds(display.bounds);
+        else overlayWindows.set(display.id, createOverlay(display));
+    }
+}
 
 // --- IPC COMMANDS ---
 
@@ -142,7 +159,7 @@ ipcMain.handle('set-mode', (event, mode) => {
             const y = Math.round(expandedBounds.y || 0);
             mainWindow.setBounds({ x, y, width: 340, height: 600 });
         }
-    } catch (e) { }
+    } catch { /* fenêtre en cours de fermeture */ }
 });
 
 ipcMain.on('window-move', (event, { x, y }) => {
@@ -158,43 +175,49 @@ ipcMain.on('window-move', (event, { x, y }) => {
         // Sync
         if (isMinimized) { minimizedBounds.x = currX + dx; minimizedBounds.y = currY + dy; }
         else { expandedBounds.x = currX + dx; expandedBounds.y = currY + dy; }
-    } catch (e) { }
+    } catch { /* fenêtre en cours de fermeture */ }
 });
 
-ipcMain.handle('minimize-app', () => {
-    if (overlayWindow) overlayWindow.hide();
-    mainWindow?.minimize();
-});
 ipcMain.handle('close-app', () => { app.quit(); });
 
 
 // PICKING LOGIC
+
+// Capture un écran à sa résolution physique : la couleur lue est celle du pixel exact
+async function captureDisplay(display, index) {
+    const { width, height } = display.bounds;
+    const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: {
+            width: Math.round(width * display.scaleFactor),
+            height: Math.round(height * display.scaleFactor)
+        }
+    });
+    const source = sources.find(s => s.display_id === String(display.id)) || sources[index];
+    if (!source || source.thumbnail.isEmpty()) throw new Error(`Écran ${display.id} non capturé`);
+    return source.thumbnail.toDataURL();
+}
+
 async function executeStartPicking() {
+    if (isPicking) return;
+    isPicking = true;
     try {
-        if (!overlayWindow) createPersistentOverlay();
+        const displays = screen.getAllDisplays();
+        const images = await Promise.all(displays.map(captureDisplay));
+        if (!isPicking) return; // arrêté pendant la capture
 
-        // 1. Capture using desktopCapturer
-        const primaryDisplay = screen.getPrimaryDisplay();
-        const { width, height } = primaryDisplay.bounds;
-        const scaleFactor = primaryDisplay.scaleFactor;
-        
-        const sources = await desktopCapturer.getSources({ 
-            types: ['screen'], 
-            thumbnailSize: { width: width * scaleFactor, height: height * scaleFactor } 
+        displays.forEach((display, i) => {
+            const overlay = overlayWindows.get(display.id);
+            if (!overlay) return;
+            overlay.webContents.send('show-overlay', images[i]);
+            overlay.setAlwaysOnTop(true, 'screen-saver');
+            overlay.show();
         });
-        
-        let primarySource = sources.find(s => s.display_id === primaryDisplay.id.toString());
-        if (!primarySource) primarySource = sources[0];
+        const cursorDisplay = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+        overlayWindows.get(cursorDisplay.id)?.focus();
 
-        const dataUrl = primarySource.thumbnail.toDataURL();
-
-        // 2. Load Image & Show
-        overlayWindow.webContents.send('show-overlay', dataUrl);
-
-        // Force TOP-MOST level
-        overlayWindow.setAlwaysOnTop(true, 'screen-saver');
-        overlayWindow.show();
-        overlayWindow.focus();
+        // Échap n'est réservé que pendant une capture, pour rester libre dans les autres logiciels
+        globalShortcut.register('Escape', executeStopPicking);
 
         // Ensure Main Window is ABOVE overlay
         if (mainWindow) {
@@ -202,16 +225,18 @@ async function executeStartPicking() {
             mainWindow.moveTop();
             mainWindow.webContents.send('start-picking-ui'); // Tell frontend picking started
         }
-
     } catch (e) {
         console.error('Capture failed', e);
-        if (mainWindow) mainWindow.webContents.send('stop-picking-ui');
+        executeStopPicking();
     }
 }
 
 function executeStopPicking() {
-    if (overlayWindow) {
-        overlayWindow.hide();
+    isPicking = false;
+    globalShortcut.unregister('Escape');
+    for (const overlay of overlayWindows.values()) {
+        overlay.hide();
+        overlay.webContents.send('hide-overlay'); // libère la capture d'écran
     }
     if (mainWindow) {
         mainWindow.setAlwaysOnTop(true, 'normal'); // Reset
@@ -236,23 +261,18 @@ ipcMain.on('hover-color', (event, hex) => {
 app.whenReady().then(() => {
     createWindow();
 
-    // SAFETY NET: ESC closes overlay
-    globalShortcut.register('Escape', () => {
-        if (overlayWindow && overlayWindow.isVisible()) {
-            executeStopPicking();
-        }
-    });
+    screen.on('display-added', syncOverlays);
+    screen.on('display-removed', syncOverlays);
+    screen.on('display-metrics-changed', syncOverlays);
 
     // GLOBAL SHORTCUT: Ctrl+Shift+Space to toggle picking
     globalShortcut.register('CommandOrControl+Shift+Space', () => {
-        if (overlayWindow && overlayWindow.isVisible()) {
-            executeStopPicking();
-        } else {
-            executeStartPicking();
-        }
+        if (isPicking) executeStopPicking();
+        else executeStartPicking();
     });
 });
 
+app.on('before-quit', () => { isQuitting = true; });
 app.on('will-quit', () => globalShortcut.unregisterAll());
 
 // Fix for windows leaving stray processes
@@ -263,10 +283,6 @@ app.on('window-all-closed', () => {
 // --- AUTO-UPDATE ---
 const locales = {
     en: {
-        updateAvailableTitle: 'Update Available',
-        updateAvailableMsg: (ver) => `A new version (${ver}) is available!`,
-        updateAvailableDetail: 'Would you like to download it now?',
-        downloadBtn: 'Download',
         laterBtn: 'Later',
         updateReadyTitle: 'Update Ready',
         updateReadyMsg: 'The update has been downloaded.',
@@ -274,10 +290,6 @@ const locales = {
         restartBtn: 'Restart Now'
     },
     fr: {
-        updateAvailableTitle: 'Mise à jour disponible',
-        updateAvailableMsg: (ver) => `Une nouvelle version (${ver}) est disponible !`,
-        updateAvailableDetail: 'Voulez-vous la télécharger maintenant ?',
-        downloadBtn: 'Télécharger',
         laterBtn: 'Plus tard',
         updateReadyTitle: 'Mise à jour prête',
         updateReadyMsg: 'La mise à jour a été téléchargée.',
@@ -285,10 +297,6 @@ const locales = {
         restartBtn: 'Redémarrer maintenant'
     },
     es: {
-        updateAvailableTitle: 'Actualización Disponible',
-        updateAvailableMsg: (ver) => `¡Una nueva versión (${ver}) está disponible!`,
-        updateAvailableDetail: '¿Desea descargarla ahora?',
-        downloadBtn: 'Descargar',
         laterBtn: 'Más tarde',
         updateReadyTitle: 'Actualización Lista',
         updateReadyMsg: 'La actualización se ha descargado.',
@@ -296,10 +304,6 @@ const locales = {
         restartBtn: 'Reiniciar Ahora'
     },
     de: {
-        updateAvailableTitle: 'Update Verfügbar',
-        updateAvailableMsg: (ver) => `Eine neue Version (${ver}) ist verfügbar!`,
-        updateAvailableDetail: 'Möchten Sie sie jetzt herunterladen?',
-        downloadBtn: 'Herunterladen',
         laterBtn: 'Später',
         updateReadyTitle: 'Update Bereit',
         updateReadyMsg: 'Das Update wurde heruntergeladen.',
@@ -314,24 +318,8 @@ const getTranslation = () => {
     return locales[lang];
 };
 
-autoUpdater.on('update-available', (info) => {
-    const t = getTranslation();
-    dialog.showMessageBox(mainWindow, {
-        type: 'info',
-        title: t.updateAvailableTitle,
-        message: t.updateAvailableMsg(info.version),
-        detail: t.updateAvailableDetail,
-        buttons: [t.downloadBtn, t.laterBtn],
-        defaultId: 0,
-        cancelId: 1
-    }).then(result => {
-        if (result.response === 0) {
-            autoUpdater.downloadUpdate();
-        }
-    });
-});
-
 autoUpdater.on('update-downloaded', () => {
+    if (!mainWindow) return;
     const t = getTranslation();
     dialog.showMessageBox(mainWindow, {
         type: 'info',
@@ -342,21 +330,16 @@ autoUpdater.on('update-downloaded', () => {
         defaultId: 0,
         cancelId: 1
     }).then(result => {
-        if (result.response === 0) {
-            autoUpdater.quitAndInstall();
-        }
+        if (result.response === 0) autoUpdater.quitAndInstall();
     });
 });
 
-autoUpdater.on('error', (err) => {
-    console.error('Erreur de mise à jour:', err);
-});
+// Pas de fenêtre d'erreur : être hors ligne au démarrage est normal
+autoUpdater.on('error', (err) => console.error('Erreur de mise à jour:', err));
 
 // Check for updates after app start (only in production)
-app.on('ready', () => {
+app.whenReady().then(() => {
     if (app.isPackaged) {
-        setTimeout(() => {
-            autoUpdater.checkForUpdates();
-        }, 3000); // Wait 3 seconds after launch
+        setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 3000);
     }
 });

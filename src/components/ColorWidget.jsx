@@ -1,111 +1,125 @@
-
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { EyeDropperIcon, MoonIcon, SunIcon, XMarkIcon, MinusIcon, ClipboardDocumentIcon, StopIcon, ArrowPathIcon, ArrowDownTrayIcon, FolderIcon, BookmarkIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
-import { hexToRgb, rgbToHsl, rgbToCmyk, generateHarmonies, getContrastColor } from '../utils/colorUtils';
+import { Save } from 'lucide-react';
+import { EyeDropperIcon, MoonIcon, SunIcon, XMarkIcon, MinusIcon, ClipboardDocumentIcon, StopIcon, ArrowPathIcon, ArrowDownTrayIcon, FolderIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
+import { hexToRgb, rgbToHsl, rgbToCmyk, getContrastColor } from '../utils/colorUtils';
 import { getColorName } from '../utils/colorNaming';
+import { extractPalette } from '../utils/extractPalette';
+import { exportPalette } from '../utils/exporters';
+import { LANGUAGES } from '../i18n';
 import HistoryList from './HistoryList';
 import ColorMixer from './ColorMixer';
 
+const MAX_HISTORY = 50;
+const MAX_IMAGE_SIDE = 200; // côté de la miniature analysée pour extraire les couleurs
+const FLAGS = { en: '🇺🇸', fr: '🇫🇷', es: '🇪🇸', de: '🇩🇪' };
+
+const readList = (key) => {
+    try {
+        const value = JSON.parse(localStorage.getItem(key));
+        return Array.isArray(value) ? value : [];
+    } catch {
+        return [];
+    }
+};
+
+// Les couleurs sont stockées en minuscules ; les anciennes versions gardaient de simples chaînes
+const normalizeItems = (items) => items
+    .map(item => (typeof item === 'string' ? { hex: item, pinned: false } : item))
+    .filter(item => typeof item?.hex === 'string')
+    .map(item => (item.isGradient ? item : { ...item, hex: item.hex.toLowerCase() }));
+
+// Ajoute des couleurs en tête, juste après les épinglées et sans doublon
+const addColors = (history, items) => {
+    const pinned = history.filter(i => i.pinned);
+    const fresh = items.filter(i => !pinned.some(p => p.hex === i.hex));
+    const rest = history.filter(i => !i.pinned && !fresh.some(f => f.hex === i.hex));
+    return [...pinned, ...fresh, ...rest].slice(0, MAX_HISTORY);
+};
+
+const pinnedFirst = (items) => [...items.filter(i => i.pinned), ...items.filter(i => !i.pinned)];
+
+const gradientCss = (colors) => `linear-gradient(90deg, ${colors.join(', ')})`;
+
+const ColorCard = ({ label, value, isCopied, onCopy }) => (
+    <div
+        onClick={() => onCopy(value, label)}
+        className="flex items-center justify-between p-2 bg-white dark:bg-neutral-800 rounded-lg border border-gray-200 dark:border-neutral-700 cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 shadow-sm transition-all group active:scale-95 h-14"
+    >
+        <div className="flex flex-col overflow-hidden w-full pr-2">
+            <span className="text-[10px] uppercase font-bold text-gray-400">{label}</span>
+            <span className="text-xs font-mono text-gray-900 dark:text-white font-semibold truncate w-full" title={value}>{value}</span>
+        </div>
+        {isCopied ? <span className="text-[10px] text-green-500 font-bold flex-shrink-0">✓</span> : <ClipboardDocumentIcon className="w-4 h-4 text-gray-400 opacity-0 group-hover:opacity-100 flex-shrink-0" />}
+    </div>
+);
+
 const ColorWidget = ({ onMinimize }) => {
     const { t, i18n } = useTranslation();
+    const language = (i18n.language || 'en').slice(0, 2);
     const [showLangMenu, setShowLangMenu] = useState(false);
-    const [showUpdateModal, setShowUpdateModal] = useState(false);
+    const [showUpdateModal, setShowUpdateModal] = useState(() => localStorage.getItem('lastSeenVersion') !== __APP_VERSION__);
     const [color, setColor] = useState('#ffffff');
-    // History is now Array<{ hex: string, pinned: boolean }>
-    const [history, setHistory] = useState([]);
-    
-    useEffect(() => {
-        const lastSeen = localStorage.getItem('lastSeenVersion');
-        if (lastSeen !== __APP_VERSION__) {
-            setShowUpdateModal(true);
-            localStorage.setItem('lastSeenVersion', __APP_VERSION__);
-        }
-    }, []);
-    const [isDark, setIsDark] = useState(() => localStorage.getItem("color-picker-dark") === "true");
+    // Array<{ hex, pinned, isGradient?, colors?, sourceImage? }> ; seules les épinglées survivent au redémarrage
+    const [history, setHistory] = useState(() => normalizeItems(readList('color-picker-history')).filter(i => i.pinned));
+    const [isDark, setIsDark] = useState(() => localStorage.getItem('color-picker-dark') === 'true');
     const [copied, setCopied] = useState(null);
+    const copiedTimer = useRef(null);
     const [isPicking, setIsPicking] = useState(false);
     const [showExportMenu, setShowExportMenu] = useState(false);
-    const [savedPalettes, setSavedPalettes] = useState([]);
+    const [savedPalettes, setSavedPalettes] = useState(() => readList('color-picker-palettes'));
     const [showSavesMenu, setShowSavesMenu] = useState(false);
     const [showSaveModal, setShowSaveModal] = useState(false);
     const [saveName, setSaveName] = useState('');
     const [showResetModal, setShowResetModal] = useState(false);
     const [showSelectionMenu, setShowSelectionMenu] = useState(false);
-
-    // NEW FEATURES STATE
     const [gradientSelection, setGradientSelection] = useState([]);
     const [editingColor, setEditingColor] = useState(null);
     const [isDraggingImage, setIsDraggingImage] = useState(false);
 
-    useEffect(() => {
-        const savedHistory = localStorage.getItem('color-picker-history');
-        if (savedHistory) {
-            try {
-                const parsed = JSON.parse(savedHistory);
-                // Migration: If array of strings, convert to objects
-                if (Array.isArray(parsed) && typeof parsed[0] === 'string') {
-                    setHistory(parsed.map(hex => ({ hex, pinned: false })));
-                } else {
-                    setHistory(parsed || []);
-                }
-            } catch (e) {
-                setHistory([]);
-            }
-        }
-    }, []);
-
+    useEffect(() => localStorage.setItem('lastSeenVersion', __APP_VERSION__), []);
     useEffect(() => localStorage.setItem('color-picker-history', JSON.stringify(history)), [history]);
+    useEffect(() => localStorage.setItem('color-picker-palettes', JSON.stringify(savedPalettes)), [savedPalettes]);
 
     useEffect(() => {
-        if (isDark) {
-            document.documentElement.classList.add('dark');
-        } else {
-            document.documentElement.classList.remove('dark');
-        }
+        localStorage.setItem('color-picker-dark', String(isDark));
+        document.documentElement.classList.toggle('dark', isDark);
     }, [isDark]);
+
+    const startPicking = async () => { setIsPicking(true); if (window.electronAPI) await window.electronAPI.startPicking(); };
+    const stopPicking = async () => { setIsPicking(false); if (window.electronAPI) await window.electronAPI.stopPicking(); };
+    const togglePicking = async (e) => {
+        if (e) e.currentTarget.blur();
+        if (isPicking) { await stopPicking(); } else { await startPicking(); }
+    };
+
+    const isModalOpen = showSaveModal || showResetModal || showUpdateModal || editingColor !== null;
 
     useEffect(() => {
         const handleKeyDown = (e) => {
-            if (e.code === 'Space') {
-                e.preventDefault();
-                if (isPicking) {
-                    stopPicking(); // Space stops if running
-                } else {
-                    startPicking(); // Space starts if stopped
-                }
-            }
+            // Espace reste une touche normale dans un champ de saisie ou une fenêtre ouverte
+            if (e.code !== 'Space' || isModalOpen || e.target.closest?.('input, textarea')) return;
+            e.preventDefault();
+            if (e.repeat) return;
+            if (isPicking) stopPicking(); else startPicking();
         };
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [isPicking]);
+    }, [isPicking, isModalOpen]);
 
     useEffect(() => {
         if (!window.electronAPI) return;
-        const removeHover = window.electronAPI.onColorHover((hex) => { if (isPicking) setColor(hex); });
-        const removeSelected = window.electronAPI.onColorSelected((hex) => {
-            setColor(hex);
-            setHistory(prev => {
-                const hexValue = typeof prev[0] === 'object' ? prev[0].hex : prev[0];
-                if (prev.length > 0 && hexValue === hex) return prev;
-                const newItem = { hex, pinned: false };
-                const pinnedItems = prev.filter(i => i.pinned);
-                const unpinnedItems = prev.filter(i => !i.pinned);
-                const filteredUnpinned = unpinnedItems.filter(i => (typeof i === 'object' ? i.hex !== hex : i !== hex));
-                return [...pinnedItems, newItem, ...filteredUnpinned].slice(0, 50);
-            });
-        });
-        const removeStartUI = window.electronAPI.onStartPickingUI ? window.electronAPI.onStartPickingUI(() => { setIsPicking(true); }) : () => {};
-        const removeStopUI = window.electronAPI.onStopPickingUI(() => { setIsPicking(false); });
-        return () => { if(removeHover) removeHover(); if(removeSelected) removeSelected(); if(removeStartUI) removeStartUI(); if(removeStopUI) removeStopUI(); };
-    }, [isPicking]);
-
-    const togglePicking = async (e) => {
-        if (e) e.target.blur();
-        if (isPicking) { await stopPicking(); } else { await startPicking(); }
-    };
-    const startPicking = async () => { setIsPicking(true); if (window.electronAPI) await window.electronAPI.startPicking(); };
-    const stopPicking = async () => { setIsPicking(false); if (window.electronAPI) await window.electronAPI.stopPicking(); };
+        const unsubscribe = [
+            window.electronAPI.onColorHover(setColor),
+            window.electronAPI.onColorSelected((hex) => {
+                setColor(hex);
+                setHistory(prev => addColors(prev, [{ hex, pinned: false }]));
+            }),
+            window.electronAPI.onStartPickingUI(() => setIsPicking(true)),
+            window.electronAPI.onStopPickingUI(() => setIsPicking(false)),
+        ];
+        return () => unsubscribe.forEach(remove => remove());
+    }, []);
 
     const handleMinimizeApp = async () => {
         if (isPicking) await stopPicking();
@@ -122,29 +136,13 @@ const ColorWidget = ({ onMinimize }) => {
         setShowResetModal(false);
     };
 
-    const togglePin = (targetHex) => {
-        setHistory(prev => {
-            return prev.map(item => {
-                const itemHex = typeof item === 'object' ? item.hex : item;
-                if (itemHex === targetHex) {
-                    return typeof item === 'object' ? { ...item, pinned: !item.pinned } : { hex: item, pinned: true };
-                }
-                return item;
-            }).sort((a, b) => {
-                const aPinned = typeof a === 'object' ? a.pinned : false;
-                const bPinned = typeof b === 'object' ? b.pinned : false;
-                if (aPinned === bPinned) return 0;
-                return aPinned ? -1 : 1;
-            });
-        });
+    const togglePin = (hex) => {
+        setHistory(prev => pinnedFirst(prev.map(i => (i.hex === hex ? { ...i, pinned: !i.pinned } : i))));
     };
 
-    const deleteColor = (targetHex) => {
-        setHistory(prev => prev.filter(item => {
-            const h = typeof item === 'object' ? item.hex : item;
-            return h !== targetHex;
-        }));
-        setGradientSelection(prev => prev.filter(h => h !== targetHex));
+    const deleteColor = (hex) => {
+        setHistory(prev => prev.filter(i => i.hex !== hex));
+        setGradientSelection(prev => prev.filter(h => h !== hex));
     };
 
     // GRADIENT LOGIC
@@ -158,33 +156,38 @@ const ColorWidget = ({ onMinimize }) => {
 
     const createGradient = () => {
         if (gradientSelection.length < 2) return;
-        const gradientHex = `linear-gradient(90deg, ${gradientSelection.join(', ')})`;
-        const newGradient = {
-            isGradient: true,
-            colors: gradientSelection,
-            hex: gradientHex,
-            pinned: true
-        };
-        setHistory(prev => [newGradient, ...prev].slice(0, 50));
+        const hex = gradientCss(gradientSelection);
+        const gradient = { isGradient: true, colors: gradientSelection, hex, pinned: true };
+        setHistory(prev => [gradient, ...prev.filter(i => i.hex !== hex)].slice(0, MAX_HISTORY));
+        setColor(hex);
         setGradientSelection([]);
     };
 
+    const reorderGradient = (from, to) => {
+        if (Number.isNaN(from) || from === to) return;
+        const colors = [...gradientColors];
+        const [moved] = colors.splice(from, 1);
+        colors.splice(to, 0, moved);
+        const hex = gradientCss(colors);
+        setHistory(prev => prev
+            .filter(i => i.hex !== hex)
+            .map(i => (i.hex === color ? { ...i, hex, colors } : i)));
+        setColor(hex);
+    };
+
     // MIXER LOGIC
-    const handleReplaceColor = (newHex) => {
-        setHistory(prev => prev.map(item => {
-            const h = typeof item === 'object' ? item.hex : item;
-            if (h === editingColor) {
-                return typeof item === 'object' ? { ...item, hex: newHex } : newHex;
-            }
-            return item;
-        }));
-        setColor(newHex);
+    const handleReplaceColor = (hex) => {
+        setHistory(prev => prev
+            .filter(i => i.hex === editingColor || i.hex !== hex)
+            .map(i => (i.hex === editingColor ? { ...i, hex } : i)));
+        setGradientSelection(prev => prev.filter(h => h !== editingColor));
+        setColor(hex);
         setEditingColor(null);
     };
 
-    const handleSaveNewColor = (newHex) => {
-        setHistory(prev => [{ hex: newHex, pinned: false }, ...prev].slice(0, 50));
-        setColor(newHex);
+    const handleSaveNewColor = (hex) => {
+        setHistory(prev => addColors(prev, [{ hex, pinned: false }]));
+        setColor(hex);
         setEditingColor(null);
     };
 
@@ -201,53 +204,32 @@ const ColorWidget = ({ onMinimize }) => {
         e.preventDefault();
         setIsDraggingImage(false);
         const file = e.dataTransfer.files[0];
-        if (file && file.type.startsWith('image/')) {
-            const reader = new FileReader();
-            reader.onload = (e) => {
-                const img = new Image();
-                img.onload = () => {
-                    const canvas = document.createElement('canvas');
-                    const ctx = canvas.getContext('2d');
-                    canvas.width = img.width;
-                    canvas.height = img.height;
-                    ctx.drawImage(img, 0, 0);
-                    
-                    const colors = [];
-                    for(let i=1; i<=5; i++) {
-                        const x = Math.floor(canvas.width * (i/6));
-                        const y = Math.floor(canvas.height * (i/6));
-                        const pixel = ctx.getImageData(x, y, 1, 1).data;
-                        const hex = "#" + ((1 << 24) + (pixel[0] << 16) + (pixel[1] << 8) + pixel[2]).toString(16).slice(1);
-                        colors.push({ hex, pinned: false, sourceImage: file.name });
-                    }
-                    
-                    const newPalette = { id: Date.now(), name: file.name, colors: colors };
-                    setSavedPalettes(prev => [...prev, newPalette]);
-                    setHistory(prev => [...colors, ...prev].slice(0, 50));
-                    setColor(colors[0].hex);
-                };
-                img.src = e.target.result;
-            };
-            reader.readAsDataURL(file);
-        }
+        if (!file?.type.startsWith('image/')) return;
+
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onerror = () => URL.revokeObjectURL(url);
+        img.onload = () => {
+            URL.revokeObjectURL(url);
+            const scale = Math.min(1, MAX_IMAGE_SIDE / Math.max(img.width, img.height));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.width * scale));
+            canvas.height = Math.max(1, Math.round(img.height * scale));
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+            const colors = extractPalette(ctx.getImageData(0, 0, canvas.width, canvas.height).data)
+                .map(hex => ({ hex, pinned: false, sourceImage: file.name }));
+            if (colors.length === 0) return; // image entièrement transparente
+
+            setSavedPalettes(prev => [...prev, { id: Date.now(), name: file.name, colors }]);
+            setHistory(prev => addColors(prev, colors));
+            setColor(colors[0].hex);
+        };
+        img.src = url;
     };
 
     // Save/Load Palettes
-    useEffect(() => {
-        const saved = localStorage.getItem('color-picker-palettes');
-        if (saved) {
-            try {
-                setSavedPalettes(JSON.parse(saved) || []);
-            } catch (e) {
-                setSavedPalettes([]);
-            }
-        }
-    }, []);
-
-    useEffect(() => {
-        localStorage.setItem('color-picker-palettes', JSON.stringify(savedPalettes));
-    }, [savedPalettes]);
-
     const savePalette = () => {
         setShowSaveModal(true);
         setSaveName('');
@@ -267,7 +249,8 @@ const ColorWidget = ({ onMinimize }) => {
     };
 
     const loadPalette = (palette) => {
-        setHistory(palette.colors);
+        setHistory(normalizeItems(palette.colors || []));
+        setGradientSelection([]);
         setShowSavesMenu(false);
     };
 
@@ -276,39 +259,11 @@ const ColorWidget = ({ onMinimize }) => {
     };
 
     const handleExport = (format) => {
-        const timestamp = new Date().toISOString().slice(0, 10);
-        let content = '';
-        let mimeType = 'text/plain';
-        let extension = 'txt';
-        const items = history;
-
-        if (format === 'css') {
-            content = `:root {\n` +
-                items.map((item, i) => `  --color-${getColorName(item.hex).replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}-${i + 1}: ${item.hex}; /* ${getColorName(item.hex)} */`).join('\n') +
-                `\n}`;
-            mimeType = 'text/css';
-            extension = 'css';
-        } else if (format === 'json') {
-            content = JSON.stringify(items.map(i => ({ hex: i.hex, name: getColorName(i.hex) })), null, 2);
-            mimeType = 'application/json';
-            extension = 'json';
-        } else if (format === 'tailwind') {
-            content = `module.exports = {\n  theme: {\n    extend: {\n      colors: {\n` +
-                items.map(i => `        '${getColorName(i.hex).replace(/[^a-zA-Z0-9]/g, '-').toLowerCase()}': '${i.hex}',`).join('\n') +
-                `\n      }\n    }\n  }\n}`;
-            mimeType = 'text/javascript';
-            extension = 'js';
-        } else if (format === 'txt') {
-            content = items.map(i => `${getColorName(i.hex)}: ${i.hex}`).join('\n');
-            mimeType = 'text/plain';
-            extension = 'txt';
-        }
-
-        const blob = new Blob([content], { type: mimeType });
-        const url = URL.createObjectURL(blob);
+        const { content, mimeType, extension } = exportPalette(history, format, { language, gradientLabel: t('gradient') });
+        const url = URL.createObjectURL(new Blob([content], { type: mimeType }));
         const a = document.createElement('a');
         a.href = url;
-        a.download = `palette-${timestamp}.${extension}`;
+        a.download = `palette-${new Date().toISOString().slice(0, 10)}.${extension}`;
         a.click();
         URL.revokeObjectURL(url);
         setShowExportMenu(false);
@@ -317,52 +272,30 @@ const ColorWidget = ({ onMinimize }) => {
     const copyToClipboard = (text, type) => {
         navigator.clipboard.writeText(text);
         setCopied(type);
-        setTimeout(() => setCopied(null), 1500);
+        clearTimeout(copiedTimer.current);
+        copiedTimer.current = setTimeout(() => setCopied(null), 1500);
     };
 
     const isGradientColor = color.includes('gradient');
-    const rgb = !isGradientColor ? (hexToRgb(color) || { r: 0, g: 0, b: 0 }) : { r: 0, g: 0, b: 0 };
-    const hsl = !isGradientColor ? rgbToHsl(rgb.r, rgb.g, rgb.b) : { h: 0, s: 0, l: 0 };
-    const cmyk = !isGradientColor ? rgbToCmyk(rgb.r, rgb.g, rgb.b) : { c: 0, m: 0, y: 0, k: 0 };
-    const colorName = !isGradientColor ? getColorName(color) : 'Dégradé CSS';
-    const textColor = !isGradientColor ? getContrastColor(color) : 'white'; // Default white for gradient text
-
-    // Extract colors from gradient string for DnD and display
-    const extractedColors = isGradientColor
-        ? (color.match(/#[0-9a-fA-F]{6}/g) || [])
-        : [];
-
-    // Computed color values for the grid
-    const hexVal = isGradientColor ? color : color;
-    const rgbVal = isGradientColor ? color : `rgb(${rgb.r}, ${rgb.g}, ${rgb.b})`;
-    const hslVal = isGradientColor ? color : `hsl(${hsl.h}°, ${hsl.s}%, ${hsl.l}%)`;
-    const cmykVal = isGradientColor ? color : `cmyk(${cmyk.c}%, ${cmyk.m}%, ${cmyk.y}%, ${cmyk.k}%)`;
-
-    const handleCreateGradient = () => {
-        createGradient();
-    };
+    const gradientColors = isGradientColor ? color.match(/#[0-9a-f]{6}/gi) || [] : [];
+    const shownColors = (isGradientColor ? gradientColors : [color]).map(hex => {
+        const { r, g, b } = hexToRgb(hex) || { r: 0, g: 0, b: 0 };
+        const hsl = rgbToHsl(r, g, b);
+        const cmyk = rgbToCmyk(r, g, b);
+        return {
+            HEX: hex.toUpperCase(),
+            RGB: `${r}, ${g}, ${b}`,
+            HSL: `${hsl.h}, ${hsl.s}%, ${hsl.l}%`, // sans « ° », que hsl() refuse en CSS
+            CMYK: `${cmyk.c}%, ${cmyk.m}%, ${cmyk.y}%, ${cmyk.k}%`,
+        };
+    });
+    const textColor = isGradientColor ? 'white' : getContrastColor(color);
 
     const handleBulkDelete = () => {
-        setHistory(prev => prev.filter(item => {
-            const h = typeof item === 'object' ? item.hex : item;
-            return !gradientSelection.includes(h);
-        }));
+        setHistory(prev => prev.filter(i => !gradientSelection.includes(i.hex)));
         setGradientSelection([]);
         setShowSelectionMenu(false);
     };
-
-    const ColorCard = ({ label, value }) => (
-        <div
-            onClick={() => copyToClipboard(value, label)}
-            className="flex items-center justify-between p-2 bg-white dark:bg-neutral-800 rounded-lg border border-gray-200 dark:border-neutral-700 cursor-pointer hover:border-blue-400 dark:hover:border-blue-500 shadow-sm transition-all group active:scale-95 h-14"
-        >
-            <div className="flex flex-col overflow-hidden">
-                <span className="text-[10px] uppercase font-bold text-gray-400">{label}</span>
-                <span className="text-xs font-mono text-gray-900 dark:text-white font-semibold truncate" title={value}>{value}</span>
-            </div>
-            {copied === label ? <span className="text-[10px] text-green-500 font-bold">✓</span> : <ClipboardDocumentIcon className="w-4 h-4 text-gray-400 opacity-0 group-hover:opacity-100 min-w-[16px]" />}
-        </div>
-    );
 
     return (
         <div className="w-full h-full bg-white dark:bg-neutral-900 rounded-xl shadow-2xl border-2 border-gray-300 dark:border-neutral-700 overflow-hidden flex flex-col font-sans transition-colors duration-300 relative">
@@ -383,12 +316,12 @@ const ColorWidget = ({ onMinimize }) => {
             {showSaveModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
                     <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl p-4 w-64 border border-gray-200 dark:border-neutral-700">
-                        <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-3">{t('savePalette', 'Sauvegarder la palette')}</h3>
+                        <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-3">{t('savePalette')}</h3>
                         <input
                             type="text"
                             value={saveName}
                             onChange={(e) => setSaveName(e.target.value)}
-                            placeholder={t('paletteName', 'Nom de la palette...')}
+                            placeholder={t('paletteName')}
                             className="w-full px-3 py-2 text-sm rounded-lg border border-gray-300 dark:border-neutral-600 bg-white dark:bg-neutral-700 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500 mb-3"
                             autoFocus
                             onKeyDown={(e) => e.key === 'Enter' && confirmSavePalette()}
@@ -398,13 +331,13 @@ const ColorWidget = ({ onMinimize }) => {
                                 onClick={() => setShowSaveModal(false)}
                                 className="flex-1 px-3 py-2 text-xs rounded-lg bg-gray-200 dark:bg-neutral-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-neutral-600 transition-colors"
                             >
-                                {t('cancel', 'Annuler')}
+                                {t('cancel')}
                             </button>
                             <button
                                 onClick={confirmSavePalette}
                                 className="flex-1 px-3 py-2 text-xs rounded-lg bg-green-500 text-white hover:bg-green-600 transition-colors"
                             >
-                                {t('save', 'Sauvegarder')}
+                                {t('save')}
                             </button>
                         </div>
                     </div>
@@ -415,20 +348,20 @@ const ColorWidget = ({ onMinimize }) => {
             {showResetModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
                     <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl p-4 w-64 border border-gray-200 dark:border-neutral-700">
-                        <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-2">{t('clearHistory', "Effacer l'historique")}</h3>
-                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">{t('pinnedColorsKept', 'Les couleurs épinglées seront conservées.')}</p>
+                        <h3 className="text-sm font-bold text-gray-900 dark:text-white mb-2">{t('clearHistory')}</h3>
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mb-4">{t('pinnedColorsKept')}</p>
                         <div className="flex gap-2">
                             <button
                                 onClick={() => setShowResetModal(false)}
                                 className="flex-1 px-3 py-2 text-xs rounded-lg bg-gray-200 dark:bg-neutral-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-neutral-600 transition-colors"
                             >
-                                {t('cancel', 'Annuler')}
+                                {t('cancel')}
                             </button>
                             <button
                                 onClick={confirmClearHistory}
                                 className="flex-1 px-3 py-2 text-xs rounded-lg bg-red-500 text-white hover:bg-red-600 transition-colors"
                             >
-                                {t('clear', 'Effacer')}
+                                {t('clear')}
                             </button>
                         </div>
                     </div>
@@ -439,20 +372,20 @@ const ColorWidget = ({ onMinimize }) => {
             {showUpdateModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
                     <div className="bg-white dark:bg-neutral-800 rounded-xl shadow-2xl p-5 w-72 border border-gray-200 dark:border-neutral-700 animate-in fade-in zoom-in-95">
-                        <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">{t('updateTitle', 'Mise à jour')} {__APP_VERSION__}</h3>
+                        <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-2">{t('updateTitle')} {__APP_VERSION__}</h3>
                         <div className="text-sm text-gray-600 dark:text-gray-300 mb-4 space-y-2">
-                            <p>{t('updateNote1', 'Quoi de neuf ?')}</p>
+                            <p>{t('updateNote1')}</p>
                             <ul className="list-disc pl-4 text-xs space-y-1">
-                                <li>{t('updateNote2', 'Ajout du choix de la langue (Français, Anglais, Espagnol, Allemand).')}</li>
-                                <li>{t('updateNote3', "Nouvelle icône de l'application.")}</li>
-                                <li>{t('updateNote4', 'Améliorations générales de performance.')}</li>
+                                <li>{t('updateNote2')}</li>
+                                <li>{t('updateNote3')}</li>
+                                <li>{t('updateNote4')}</li>
                             </ul>
                         </div>
                         <button
                             onClick={() => setShowUpdateModal(false)}
                             className="w-full px-4 py-2 text-sm font-bold rounded-lg bg-blue-500 text-white hover:bg-blue-600 transition-colors shadow-sm"
                         >
-                            {t('updateOk', 'Génial !')}
+                            {t('updateOk')}
                         </button>
                     </div>
                 </div>
@@ -468,17 +401,17 @@ const ColorWidget = ({ onMinimize }) => {
                     <div className="relative">
                         <button onClick={() => setShowLangMenu(!showLangMenu)} className="p-1 flex items-center gap-1 hover:bg-gray-200 dark:hover:bg-neutral-700 rounded text-gray-900 dark:text-white transition-colors uppercase text-[10px] font-bold">
                             <GlobeAltIcon className="w-4 h-4" />
-                            {i18n.language ? i18n.language.substring(0, 2) : 'en'}
+                            {language}
                         </button>
                         {showLangMenu && (
                             <div className="absolute top-8 right-0 z-50 bg-white dark:bg-neutral-800 rounded-lg shadow-xl border border-gray-200 dark:border-neutral-700 py-1 w-24 flex flex-col">
-                                {['en', 'fr', 'es', 'de'].map(lng => (
+                                {LANGUAGES.map(lng => (
                                     <button 
                                         key={lng} 
                                         onClick={() => { i18n.changeLanguage(lng); setShowLangMenu(false); }} 
                                         className="px-3 py-1 text-left text-xs text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-neutral-700 uppercase font-bold"
                                     >
-                                        {lng === 'en' ? '🇺🇸 EN' : lng === 'fr' ? '🇫🇷 FR' : lng === 'es' ? '🇪🇸 ES' : '🇩🇪 DE'}
+                                        {FLAGS[lng]} {lng}
                                     </button>
                                 ))}
                             </div>
@@ -504,38 +437,23 @@ const ColorWidget = ({ onMinimize }) => {
                     className="w-[50%] h-full relative flex flex-col items-center justify-center transition-colors duration-200 cursor-pointer group"
                     style={{ [isGradientColor ? 'background' : 'backgroundColor']: (history.length === 0 && !isPicking) ? 'transparent' : color }}
                     onClick={() => { if (history.length > 0) copyToClipboard(color, 'main'); }}
-                    title={history.length === 0 ? "" : "Cliquez pour copier"}
+                    title={history.length === 0 ? "" : t('clickToCopy')}
                 >
-                    {isGradientColor && extractedColors.length > 0 && (
+                    {gradientColors.length > 0 && (
                         <div className="absolute bottom-1 w-full flex justify-center gap-1 z-20" onClick={(e) => e.stopPropagation()}>
-                            {extractedColors.map((c, i) => (
+                            {gradientColors.map((c, i) => (
                                 <div
                                     key={i}
                                     draggable
-                                    onDragStart={(e) => { e.dataTransfer.setData('text/plain', i.toString()); }}
+                                    onDragStart={(e) => e.dataTransfer.setData('text/plain', String(i))}
                                     onDragOver={(e) => e.preventDefault()}
                                     onDrop={(e) => {
                                         e.preventDefault();
-                                        const fromIndex = parseInt(e.dataTransfer.getData('text/plain'));
-                                        const toIndex = i;
-                                        if (fromIndex !== toIndex && !isNaN(fromIndex)) {
-                                            const newColors = [...extractedColors];
-                                            const [moved] = newColors.splice(fromIndex, 1);
-                                            newColors.splice(toIndex, 0, moved);
-                                            const newGradient = `linear-gradient(90deg, ${newColors.join(', ')})`;
-                                            setColor(newGradient);
-                                            setHistory(prev => prev.map(item => {
-                                                const itemHex = typeof item === 'object' ? item.hex : item;
-                                                if (itemHex === color) {
-                                                    return { ...item, hex: newGradient, colors: newColors };
-                                                }
-                                                return item;
-                                            }));
-                                        }
+                                        reorderGradient(parseInt(e.dataTransfer.getData('text/plain'), 10), i);
                                     }}
                                     className="w-5 h-5 rounded-full border-2 border-white shadow-md cursor-grab active:cursor-grabbing hover:scale-110 transition-transform"
                                     style={{ backgroundColor: c }}
-                                    title="Glisser pour réorganiser"
+                                    title={t('dragToReorder')}
                                 />
                             ))}
                         </div>
@@ -545,7 +463,7 @@ const ColorWidget = ({ onMinimize }) => {
                         <button
                             onClick={togglePicking}
                             className={`p-2 rounded-lg shadow-lg backdrop-blur-md border border-white/20 transition-all active:scale-95 ${isPicking ? 'bg-red-500 text-white animate-pulse' : 'bg-white/20 hover:bg-white/30 text-current'}`}
-                            title={isPicking ? t('stopCapture', 'Arrêter (Espace)') : t('startCapture', 'Capturer (Espace)')}
+                            title={isPicking ? t('stopCapture') : t('startCapture')}
                             style={{ color: history.length === 0 || isGradientColor ? 'inherit' : textColor }}
                         >
                             {isPicking ? <StopIcon className="w-5 h-5" /> : <EyeDropperIcon className="w-5 h-5" />}
@@ -554,15 +472,15 @@ const ColorWidget = ({ onMinimize }) => {
 
                     {(history.length === 0 && !isPicking) ? (
                         <div className="flex flex-col items-center justify-center pointer-events-none text-gray-400 dark:text-gray-500 mt-6">
-                            <span className="text-xs text-center px-4 font-bold">{t('readyToCapture', 'Prêt à capturer')}</span>
+                            <span className="text-xs text-center px-4 font-bold">{t('readyToCapture')}</span>
                         </div>
                     ) : (
-                        <div className="flex flex-col items-center gap-1 z-10 pointer-events-none px-2 text-center w-full">
-                            <div className="font-mono text-xl font-black select-all tracking-wider drop-shadow-sm truncate w-full" style={{ color: isGradientColor ? 'white' : textColor }}>
-                                {copied === 'main' ? t('copied', '✓ Copié!') : isGradientColor ? t('gradientCss', 'DÉGRADÉ CSS') : color.toUpperCase()}
+                        <div className="flex flex-col items-center gap-1 z-10 pointer-events-none px-4 text-center w-full">
+                            <div className="font-mono text-xl font-black select-all tracking-wider drop-shadow-sm truncate w-full" style={{ color: textColor }}>
+                                {copied === 'main' ? t('copied') : isGradientColor ? `background: ${color};` : color.toUpperCase()}
                             </div>
-                            <div className="text-sm font-bold opacity-90 drop-shadow-sm truncate w-full" style={{ color: isGradientColor ? 'white' : textColor }}>
-                                {isGradientColor ? t('copyCode', 'Copier le code') : colorName}
+                            <div className="text-sm font-bold opacity-90 drop-shadow-sm truncate w-full" style={{ color: textColor }}>
+                                {isGradientColor ? t('gradient') : getColorName(color, language)}
                             </div>
                         </div>
                     )}
@@ -577,7 +495,7 @@ const ColorWidget = ({ onMinimize }) => {
                 >
                     <div className={`w-[90%] h-[80%] flex flex-col items-center justify-center pointer-events-none border-2 border-dashed rounded-lg transition-colors ${isDraggingImage ? 'border-blue-400 text-blue-500' : 'border-gray-300 dark:border-gray-600 text-gray-400'}`}>
                         <span className="text-3xl mb-1">+</span>
-                        <span className="text-[10px] text-center px-2 font-bold uppercase tracking-wider">{t('dragImage', 'Glisser une image')}<br/>{t('toExtract', 'pour extraire')}</span>
+                        <span className="text-[10px] text-center px-2 font-bold uppercase tracking-wider">{t('dragImage')}<br/>{t('toExtract')}</span>
                     </div>
                 </div>
 
@@ -586,17 +504,22 @@ const ColorWidget = ({ onMinimize }) => {
             {/* Color Codes Grid */}
             <div className="p-3 space-y-2 bg-gray-50 dark:bg-neutral-900 border-b border-gray-200 dark:border-neutral-700 flex-shrink-0">
                 <div className="grid grid-cols-2 gap-2">
-                    <ColorCard label="HEX" value={hexVal} />
-                    <ColorCard label="RGB" value={rgbVal} />
-                    <ColorCard label="HSL" value={hslVal} />
-                    <ColorCard label="CMYK" value={cmykVal} />
+                    {['HEX', 'RGB', 'HSL', 'CMYK'].map(label => (
+                        <ColorCard
+                            key={label}
+                            label={label}
+                            value={shownColors.map(c => c[label]).join(label === 'HEX' ? ', ' : ' | ')}
+                            isCopied={copied === label}
+                            onCopy={copyToClipboard}
+                        />
+                    ))}
                 </div>
             </div>
 
             {/* History */}
             <div className="flex-1 bg-white dark:bg-neutral-900 overflow-hidden flex flex-col min-h-0 relative">
                 <div className="px-4 py-2 flex items-center justify-between bg-gray-50 dark:bg-neutral-800 border-b border-gray-100 dark:border-neutral-700 flex-shrink-0">
-                    <span className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">{t('recentColors', 'Couleurs Récentes')}</span>
+                    <span className="text-xs font-bold text-gray-900 dark:text-white uppercase tracking-wider">{t('recentColors')}</span>
                     <div className="flex items-center gap-1 relative">
 
                         {/* Save Palette Button */}
@@ -604,9 +527,9 @@ const ColorWidget = ({ onMinimize }) => {
                             <button
                                 onClick={savePalette}
                                 className="p-1.5 bg-white dark:bg-neutral-700 border border-gray-200 dark:border-neutral-600 rounded-full text-gray-500 dark:text-gray-300 hover:text-green-500 hover:border-green-200 transition-colors shadow-sm"
-                                title={t('savePalette', 'Sauvegarder la palette')}
+                                title={t('savePalette')}
                             >
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={1.5} stroke="currentColor" className="w-3.5 h-3.5"><path strokeLinecap="round" strokeLinejoin="round" d="M16.5 3.75V10.5H4.5V3.75h12zm2.25 0l-5.25-5.25H6a2.25 2.25 0 00-2.25 2.25v15A2.25 2.25 0 006 21h12a2.25 2.25 0 002.25-2.25V6zM15 16.5v3.75H9V16.5h6z" /></svg>
+                                <Save className="w-3.5 h-3.5" />
                             </button>
                         )}
 
@@ -621,14 +544,14 @@ const ColorWidget = ({ onMinimize }) => {
                                 </button>
                                 {showSelectionMenu && (
                                     <div className="absolute top-8 right-0 z-50 bg-white dark:bg-neutral-800 rounded-lg shadow-xl border border-gray-200 dark:border-neutral-700 py-1 w-48 flex flex-col animate-in fade-in zoom-in-95 duration-100">
-                                        <button onClick={() => { handleCreateGradient(); setShowSelectionMenu(false); }} className="px-3 py-2 text-left text-xs text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-neutral-700">
-                                            {t('createGradient', 'Créer un dégradé')}
+                                        <button disabled={gradientSelection.length < 2} onClick={() => { createGradient(); setShowSelectionMenu(false); }} className="disabled:opacity-40 px-3 py-2 text-left text-xs text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-neutral-700">
+                                            {t('createGradient')}
                                         </button>
                                         <button onClick={handleBulkDelete} className="px-3 py-2 text-left text-xs text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20">
-                                            {t('deleteSelection', 'Supprimer la sélection')}
+                                            {t('deleteSelection')}
                                         </button>
                                         <button onClick={() => { setGradientSelection([]); setShowSelectionMenu(false); }} className="px-3 py-2 text-left text-xs text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-neutral-700">
-                                            {t('cancel', 'Annuler')}
+                                            {t('cancel')}
                                         </button>
                                     </div>
                                 )}
@@ -639,7 +562,7 @@ const ColorWidget = ({ onMinimize }) => {
                         <button
                             onClick={() => setShowSavesMenu(!showSavesMenu)}
                             className={`p-1.5 border rounded-full transition-colors shadow-sm ${showSavesMenu ? 'bg-purple-100 text-purple-600 border-purple-300' : 'bg-white dark:bg-neutral-700 border-gray-200 dark:border-neutral-600 text-gray-500 dark:text-gray-300 hover:text-purple-500 hover:border-purple-200'}`}
-                            title={t('savedPalettes', 'Palettes sauvegardées')}
+                            title={t('savedPalettes')}
                         >
                             <FolderIcon className="w-3.5 h-3.5" />
                         </button>
@@ -648,7 +571,7 @@ const ColorWidget = ({ onMinimize }) => {
                         {showSavesMenu && (
                             <div className="absolute top-8 right-0 z-50 bg-white dark:bg-neutral-800 rounded-lg shadow-xl border border-gray-200 dark:border-neutral-700 py-1 w-48 flex flex-col animate-in fade-in zoom-in-95 duration-100 max-h-60 overflow-y-auto">
                                 {savedPalettes.length === 0 ? (
-                                    <div className="px-3 py-2 text-xs text-gray-400 text-center">{t('noSavedPalettes', 'Aucune palette sauvegardée')}</div>
+                                    <div className="px-3 py-2 text-xs text-gray-400 text-center">{t('noSavedPalettes')}</div>
                                 ) : (
                                     savedPalettes.map(palette => (
                                         <div key={palette.id} className="flex items-center justify-between px-3 py-2 hover:bg-gray-100 dark:hover:bg-neutral-700 group">
@@ -676,7 +599,7 @@ const ColorWidget = ({ onMinimize }) => {
                             <button
                                 onClick={() => setShowExportMenu(!showExportMenu)}
                                 className={`p-1.5 border rounded-full transition-colors shadow-sm ${showExportMenu ? 'bg-blue-100 text-blue-600 border-blue-300' : 'bg-white dark:bg-neutral-700 border-gray-200 dark:border-neutral-600 text-gray-500 dark:text-gray-300 hover:text-blue-500 hover:border-blue-200'}`}
-                                title={t('exportPalette', 'Exporter la palette')}
+                                title={t('exportPalette')}
                             >
                                 <ArrowDownTrayIcon className="w-3.5 h-3.5" />
                             </button>
@@ -695,7 +618,7 @@ const ColorWidget = ({ onMinimize }) => {
                                     Tailwind (.js)
                                 </button>
                                 <button onClick={() => handleExport('txt')} className="px-3 py-2 text-left text-xs text-gray-900 dark:text-white hover:bg-gray-100 dark:hover:bg-neutral-700">
-                                    {t('text', 'Texte')} (.txt)
+                                    {t('text')} (.txt)
                                 </button>
                             </div>
                         )}
@@ -705,7 +628,7 @@ const ColorWidget = ({ onMinimize }) => {
                             <button
                                 onClick={clearHistory}
                                 className="p-1.5 bg-white dark:bg-neutral-700 border border-gray-200 dark:border-neutral-600 rounded-full text-gray-500 dark:text-gray-300 hover:text-red-500 hover:border-red-200 transition-colors shadow-sm"
-                                title={t('clearExceptPinned', 'Effacer (sauf épinglés)')}
+                                title={t('clearExceptPinned')}
                             >
                                 <ArrowPathIcon className="w-3.5 h-3.5" />
                             </button>
@@ -722,20 +645,6 @@ const ColorWidget = ({ onMinimize }) => {
                     onEditColor={setEditingColor}
                 />
             </div>
-
-            {/* Gradient Creator Panel */}
-            {gradientSelection.length >= 2 && (
-                <div className="p-3 bg-white dark:bg-neutral-800 border-t border-gray-200 dark:border-neutral-700 flex flex-col gap-2 shadow-[0_-10px_20px_rgba(0,0,0,0.1)] z-20 transition-all animate-in slide-in-from-bottom-5">
-                    <div className="flex justify-between items-center px-1">
-                        <span className="text-xs font-bold text-gray-700 dark:text-gray-300">{t('newGradient', 'Nouveau Dégradé')} ({gradientSelection.length}/4)</span>
-                        <button onClick={() => setGradientSelection([])} className="text-gray-400 hover:text-red-500 transition-colors"><XMarkIcon className="w-4 h-4" /></button>
-                    </div>
-                    <div className="h-8 rounded-lg shadow-inner w-full border border-gray-200 dark:border-neutral-700" style={{ background: `linear-gradient(90deg, ${gradientSelection.join(', ')})` }}></div>
-                    <button onClick={createGradient} className="w-full py-2 bg-blue-500 hover:bg-blue-600 text-white text-xs font-bold rounded-lg shadow-sm transition-colors mt-1">
-                        {t('createGradient', 'Créer le dégradé')}
-                    </button>
-                </div>
-            )}
         </div>
     );
 };

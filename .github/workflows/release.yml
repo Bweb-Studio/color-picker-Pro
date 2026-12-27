@@ -1,11 +1,11 @@
 name: Installateur Windows
 
 # Pull request : fabrique et teste l'installateur.
-# Tag vX.Y.Z : fait la même chose, puis crée une release en brouillon à publier à la main.
+# Bouton « Run workflow » : fait la même chose, puis crée une release en brouillon.
+# Le tag de la version est créé au moment où la release est publiée.
 on:
   pull_request:
-  push:
-    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -23,10 +23,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm test
-      - name: Vérifier que le tag correspond à la version
-        if: startsWith(github.ref, 'refs/tags/')
-        shell: bash
-        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
       - run: npm run dist
       - name: Installer et tester l'application
         shell: pwsh
@@ -37,8 +33,10 @@ jobs:
           if (-not $exe) { throw 'Application non installée' }
           node scripts/smoke.mjs $exe.FullName
       - name: Créer la release en brouillon
-        if: startsWith(github.ref, 'refs/tags/')
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist_electron/*Setup*.exe dist_electron/*.blockmap dist_electron/latest.yml --draft --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          gh release create "$tag" dist_electron/*Setup*.exe dist_electron/*.blockmap dist_electron/latest.yml --draft --target "$GITHUB_SHA" --title "$tag" --generate-notes

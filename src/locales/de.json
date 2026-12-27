@@ -38,6 +38,21 @@
     "clearExceptPinned": "Löschen (außer angeheftete)",
     "newGradient": "Neuer Verlauf",
     "createGradient": "Verlauf erstellen",
-    "noRecentColors": "Keine aktuellen Farben"
+    "noRecentColors": "Keine aktuellen Farben",
+    "colors": "Farben",
+    "gradient": "VERLAUF",
+    "Bleu Acier": "Stahlblau",
+    "Gainsboro": "Gainsboro",
+    "Bleu": "Blau",
+    "Rouge": "Rot",
+    "Vert": "Grün",
+    "Blanc": "Weiß",
+    "Noir": "Schwarz",
+    "Gris": "Grau",
+    "Orange": "Orange",
+    "Jaune": "Gelb",
+    "Violet": "Lila",
+    "Rose": "Rosa",
+    "Marron": "Braun"
   }
 }

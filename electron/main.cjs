@@ -4,7 +4,7 @@ const screenshot = require('screenshot-desktop');
 const { autoUpdater } = require('electron-updater');
 
 // Configure auto-updater
-autoUpdater.autoDownload = false;
+autoUpdater.autoDownload = false; autoUpdater.forceDevUpdateConfig = true;
 autoUpdater.autoInstallOnAppQuit = true;
 
 let mainWindow;
@@ -314,47 +314,35 @@ const getTranslation = () => {
     return locales[lang];
 };
 
-autoUpdater.on('update-available', (info) => {
+autoUpdater.on('update-available', () => console.log('UPDATE AVAILABLE FIRED')); autoUpdater.on('update-available', (info) => {
     const t = getTranslation();
-    dialog.showMessageBox(mainWindow, {
-        type: 'info',
-        title: t.updateAvailableTitle,
-        message: t.updateAvailableMsg(info.version),
-        detail: t.updateAvailableDetail,
-        buttons: [t.downloadBtn, t.laterBtn],
-        defaultId: 0,
-        cancelId: 1
-    }).then(result => {
-        if (result.response === 0) {
-            autoUpdater.downloadUpdate();
-        }
-    });
+    autoUpdater.downloadUpdate();
 });
 
-autoUpdater.on('update-downloaded', () => {
+autoUpdater.on('update-downloaded', () => console.log('UPDATE DOWNLOADED FIRED')); autoUpdater.on('update-downloaded', () => {
     const t = getTranslation();
-    dialog.showMessageBox(mainWindow, {
-        type: 'info',
-        title: t.updateReadyTitle,
-        message: t.updateReadyMsg,
-        detail: t.updateReadyDetail,
-        buttons: [t.restartBtn, t.laterBtn],
-        defaultId: 0,
-        cancelId: 1
-    }).then(result => {
-        if (result.response === 0) {
-            autoUpdater.quitAndInstall();
-        }
-    });
+    autoUpdater.downloadUpdate();
 });
 
-autoUpdater.on('error', (err) => {
+autoUpdater.on('error', (err) => console.log('ERROR FIRED', err)); autoUpdater.on('error', (err) => {
     console.error('Erreur de mise à jour:', err);
+    dialog.showMessageBox(mainWindow, {
+        type: 'error',
+        title: 'Erreur de mise à jour',
+        message: 'Une erreur est survenue lors de la mise à jour.',
+        detail: err.message
+    });
+});
+
+autoUpdater.on('download-progress', (progressObj) => {
+    if (mainWindow) {
+        mainWindow.webContents.send('update-progress', progressObj.percent);
+    }
 });
 
 // Check for updates after app start (only in production)
 app.on('ready', () => {
-    if (app.isPackaged) {
+    if (true) {
         setTimeout(() => {
             autoUpdater.checkForUpdates();
         }, 3000); // Wait 3 seconds after launch

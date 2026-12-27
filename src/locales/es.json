@@ -38,6 +38,21 @@
     "clearExceptPinned": "Borrar (excepto fijados)",
     "newGradient": "Nuevo Gradiente",
     "createGradient": "Crear gradiente",
-    "noRecentColors": "Ningún color reciente"
+    "noRecentColors": "Ningún color reciente",
+    "colors": "colores",
+    "gradient": "GRADIENTE",
+    "Bleu Acier": "Azul Acero",
+    "Gainsboro": "Gainsboro",
+    "Bleu": "Azul",
+    "Rouge": "Rojo",
+    "Vert": "Verde",
+    "Blanc": "Blanco",
+    "Noir": "Negro",
+    "Gris": "Gris",
+    "Orange": "Naranja",
+    "Jaune": "Amarillo",
+    "Violet": "Púrpura",
+    "Rose": "Rosa",
+    "Marron": "Marrón"
   }
 }

@@ -38,6 +38,21 @@
     "clearExceptPinned": "Effacer (sauf épinglés)",
     "newGradient": "Nouveau Dégradé",
     "createGradient": "Créer le dégradé",
-    "noRecentColors": "Aucune couleur récente"
+    "noRecentColors": "Aucune couleur récente",
+    "colors": "couleurs",
+    "gradient": "DÉGRADÉ",
+    "Bleu Acier": "Bleu Acier",
+    "Gainsboro": "Gainsboro",
+    "Bleu": "Bleu",
+    "Rouge": "Rouge",
+    "Vert": "Vert",
+    "Blanc": "Blanc",
+    "Noir": "Noir",
+    "Gris": "Gris",
+    "Orange": "Orange",
+    "Jaune": "Jaune",
+    "Violet": "Violet",
+    "Rose": "Rose",
+    "Marron": "Marron"
   }
 }

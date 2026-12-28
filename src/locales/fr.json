@@ -5,7 +5,7 @@
     "updateTitle": "Mise à jour",
     "updateNote1": "Quoi de neuf ?",
     "updateNote2": "La couleur capturée est copiée automatiquement, dans le format de votre choix.",
-    "updateNote3": "Nouvelle icône près de l'horloge, et lancement avec Windows en option (menu roue dentée).",
+    "updateNote3": "Nouvelle icône près de l'horloge, lancement avec Windows et raccourci personnalisable (menu roue dentée).",
     "updateNote4": "Vos couleurs restent après la fermeture, même non épinglées.",
     "updateOk": "Génial !",
     "savePalette": "Sauvegarder la palette",
@@ -45,6 +45,14 @@
     "autoCopy": "Copie automatique",
     "off": "Non",
     "keepInTray": "Rester près de l'horloge à la fermeture",
-    "openAtLogin": "Lancer avec Windows"
+    "openAtLogin": "Lancer avec Windows",
+    "shortcut": "Raccourci de capture",
+    "resetShortcut": "Réinitialiser",
+    "pressShortcut": "Appuyez sur les touches…",
+    "shortcutHint": "Ctrl ou Alt avec une autre touche. Échap pour annuler.",
+    "shortcutTaken": "Ce raccourci est déjà pris. L'ancien est conservé.",
+    "keyCtrl": "Ctrl",
+    "keyShift": "Maj",
+    "keySpace": "Espace"
   }
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import ShortcutField from './ShortcutField';
 import { COPY_FORMATS } from '../utils/copyFormats';
 
 const SettingsMenu = ({ copyFormat, onCopyFormatChange, onClose }) => {
@@ -29,6 +30,8 @@ const SettingsMenu = ({ copyFormat, onCopyFormatChange, onClose }) => {
                         </button>
                     ))}
                 </div>
+
+                {system && <ShortcutField settings={system} onChange={setSystem} />}
 
                 {system && ['keepInTray', 'openAtLogin'].map(name => (
                     <label key={name} className="flex items-center gap-2 mt-3 text-xs cursor-pointer">

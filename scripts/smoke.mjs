@@ -43,6 +43,10 @@ try {
         await waitFor(`réglage ${name} désactivé`, () => evaluate(main, `window.electronAPI.setSetting('${name}', false).then(s => !s.${name})`));
     }
 
+    for (const shortcut of ['CommandOrControl+Alt+F9', '']) {
+        await waitFor(`raccourci ${shortcut || "d'origine"} accepté`, () => evaluate(main, `window.electronAPI.setShortcut('${shortcut}').then(s => s.accepted)`));
+    }
+
     await evaluate(main, 'window.electronAPI.startPicking()');
     await waitFor("écran capturé", () => evaluate(overlay, `document.querySelector('canvas')?.dataset.ready === 'true'`));
     await evaluate(main, 'window.electronAPI.stopPicking()');

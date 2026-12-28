@@ -5,7 +5,7 @@
     "updateTitle": "Actualización",
     "updateNote1": "¿Qué hay de nuevo?",
     "updateNote2": "El color capturado se copia automáticamente, en el formato que elijas.",
-    "updateNote3": "Nuevo icono junto al reloj e inicio con Windows opcional (menú de engranaje).",
+    "updateNote3": "Nuevo icono junto al reloj, inicio con Windows y atajo personalizable (menú de engranaje).",
     "updateNote4": "Tus colores se conservan al cerrar, incluso sin fijar.",
     "updateOk": "¡Genial!",
     "savePalette": "Guardar Paleta",
@@ -45,6 +45,14 @@
     "autoCopy": "Copia automática",
     "off": "No",
     "keepInTray": "Mantener junto al reloj al cerrar",
-    "openAtLogin": "Iniciar con Windows"
+    "openAtLogin": "Iniciar con Windows",
+    "shortcut": "Atajo de captura",
+    "resetShortcut": "Restablecer",
+    "pressShortcut": "Pulsa las teclas…",
+    "shortcutHint": "Ctrl o Alt con otra tecla. Esc para cancelar.",
+    "shortcutTaken": "Este atajo ya está en uso. Se conserva el anterior.",
+    "keyCtrl": "Ctrl",
+    "keyShift": "Mayús",
+    "keySpace": "Espacio"
   }
 }

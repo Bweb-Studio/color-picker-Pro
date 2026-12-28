@@ -40,17 +40,43 @@ let minimizedBounds = { x: null, y: null, width: 60, height: 60 };
 
 // --- RÉGLAGES ---
 const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
+const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+Space';
+let shortcut = DEFAULT_SHORTCUT; // lance ou arrête la capture depuis n'importe quel logiciel
 let keepInTray = false; // la croix cache la fenêtre au lieu de quitter
 let language = null; // langue choisie dans l'interface
 
 function loadSettings() {
     try {
-        keepInTray = JSON.parse(fs.readFileSync(settingsPath(), 'utf8')).keepInTray === true;
+        const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+        keepInTray = saved.keepInTray === true;
+        if (typeof saved.shortcut === 'string') shortcut = saved.shortcut;
     } catch { /* premier lancement ou fichier illisible */ }
+}
+
+function saveSettings() {
+    try {
+        fs.writeFileSync(settingsPath(), JSON.stringify({ keepInTray, shortcut }));
+    } catch (e) {
+        console.error('Réglages non enregistrés', e);
+    }
+}
+
+// Renvoie false si la combinaison est invalide ou déjà prise par un autre logiciel
+function registerShortcut(accelerator) {
+    try {
+        return globalShortcut.register(accelerator, () => {
+            if (isPicking) executeStopPicking();
+            else executeStartPicking();
+        });
+    } catch {
+        return false;
+    }
 }
 
 const getSettings = () => ({
     keepInTray,
+    shortcut,
+    isDefaultShortcut: shortcut === DEFAULT_SHORTCUT,
     openAtLogin: app.getLoginItemSettings({ args: [HIDDEN_ARG] }).openAtLogin
 });
 
@@ -59,17 +85,34 @@ ipcMain.handle('get-settings', getSettings);
 ipcMain.handle('set-setting', (event, name, value) => {
     if (name === 'keepInTray') {
         keepInTray = value === true;
-        try {
-            fs.writeFileSync(settingsPath(), JSON.stringify({ keepInTray }));
-        } catch (e) {
-            console.error('Réglages non enregistrés', e);
-        }
+        saveSettings();
     }
     // En développement, on enregistrerait Electron lui-même au démarrage de Windows
     if (name === 'openAtLogin' && app.isPackaged) {
         app.setLoginItemSettings({ openAtLogin: value === true, args: [HIDDEN_ARG] });
     }
     return getSettings();
+});
+
+// Pendant la saisie d'un nouveau raccourci, l'ancien ne doit pas lancer une capture
+ipcMain.handle('pause-shortcut', () => globalShortcut.unregister(shortcut));
+ipcMain.handle('resume-shortcut', () => {
+    if (!globalShortcut.isRegistered(shortcut)) registerShortcut(shortcut);
+});
+
+// Sans argument, revient au raccourci d'origine
+ipcMain.handle('set-shortcut', (event, accelerator) => {
+    const next = accelerator || DEFAULT_SHORTCUT;
+    globalShortcut.unregister(shortcut);
+    const accepted = registerShortcut(next);
+    if (accepted) {
+        shortcut = next;
+        saveSettings();
+        updateTrayMenu();
+    } else {
+        registerShortcut(shortcut);
+    }
+    return { ...getSettings(), accepted };
 });
 
 ipcMain.on('set-language', (event, lang) => {
@@ -94,7 +137,7 @@ function updateTrayMenu() {
     const t = getTranslation();
     tray.setContextMenu(Menu.buildFromTemplate([
         { label: t.trayOpen, click: showMainWindow },
-        { label: t.trayCapture, accelerator: 'CommandOrControl+Shift+Space', click: executeStartPicking },
+        { label: t.trayCapture, accelerator: shortcut, click: executeStartPicking },
         { type: 'separator' },
         { label: t.trayQuit, click: () => app.quit() }
     ]));
@@ -365,11 +408,7 @@ app.whenReady().then(() => {
     screen.on('display-removed', syncOverlays);
     screen.on('display-metrics-changed', syncOverlays);
 
-    // GLOBAL SHORTCUT: Ctrl+Shift+Space to toggle picking
-    globalShortcut.register('CommandOrControl+Shift+Space', () => {
-        if (isPicking) executeStopPicking();
-        else executeStartPicking();
-    });
+    registerShortcut(shortcut);
 });
 
 app.on('before-quit', () => { isQuitting = true; });

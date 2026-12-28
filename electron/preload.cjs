@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
     getSettings: () => ipcRenderer.invoke('get-settings'),
     setSetting: (name, value) => ipcRenderer.invoke('set-setting', name, value),
+    pauseShortcut: () => ipcRenderer.invoke('pause-shortcut'),
+    resumeShortcut: () => ipcRenderer.invoke('resume-shortcut'),
+    setShortcut: (accelerator) => ipcRenderer.invoke('set-shortcut', accelerator),
     setLanguage: (language) => ipcRenderer.send('set-language', language),
     copyText: (text) => ipcRenderer.send('copy-text', text),
 

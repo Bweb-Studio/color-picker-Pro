@@ -5,7 +5,7 @@
     "updateTitle": "Update",
     "updateNote1": "What's new?",
     "updateNote2": "The picked color is copied automatically, in the format of your choice.",
-    "updateNote3": "New icon near the clock, and optional start with Windows (gear menu).",
+    "updateNote3": "New icon near the clock, start with Windows and custom shortcut (gear menu).",
     "updateNote4": "Your colors are kept after closing, even unpinned ones.",
     "updateOk": "Awesome!",
     "savePalette": "Save Palette",
@@ -45,6 +45,14 @@
     "autoCopy": "Copy automatically",
     "off": "Off",
     "keepInTray": "Keep near the clock when closed",
-    "openAtLogin": "Start with Windows"
+    "openAtLogin": "Start with Windows",
+    "shortcut": "Capture shortcut",
+    "resetShortcut": "Reset",
+    "pressShortcut": "Press the keys…",
+    "shortcutHint": "Use Ctrl or Alt with another key. Esc to cancel.",
+    "shortcutTaken": "This shortcut is already in use. The previous one was kept.",
+    "keyCtrl": "Ctrl",
+    "keyShift": "Shift",
+    "keySpace": "Space"
   }
 }

@@ -4,6 +4,7 @@ import { hexToRgb, hslToRgb, rgbToHex, rgbToHslExact } from '../src/utils/colorU
 import { getColorName } from '../src/utils/colorNaming.js';
 import { extractPalette } from '../src/utils/extractPalette.js';
 import { formatColor } from '../src/utils/copyFormats.js';
+import { toAccelerator } from '../src/utils/shortcuts.js';
 import { exportPalette } from '../src/utils/exporters.js';
 
 const options = { language: 'fr', gradientLabel: 'Dégradé' };
@@ -54,4 +55,12 @@ test('la copie automatique donne un texte prêt à coller en CSS', () => {
     assert.equal(formatColor('#ff8800', 'rgb'), 'rgb(255, 136, 0)');
     assert.equal(formatColor('#ff8800', 'hsl'), 'hsl(32, 100%, 50%)');
     assert.equal(formatColor('#ff8800', 'off'), null);
+});
+
+test('une frappe devient un raccourci seulement si elle est utilisable', () => {
+    assert.equal(toAccelerator({ code: 'KeyC', keyCode: 67, ctrlKey: true, altKey: true }), 'CommandOrControl+Alt+C');
+    assert.equal(toAccelerator({ code: 'KeyQ', keyCode: 65, ctrlKey: true }), 'CommandOrControl+A'); // AZERTY
+    assert.equal(toAccelerator({ code: 'F8', keyCode: 119 }), 'F8');
+    assert.equal(toAccelerator({ code: 'KeyC', keyCode: 67, shiftKey: true }), null);
+    assert.equal(toAccelerator({ code: 'ControlLeft', keyCode: 17, ctrlKey: true }), null);
 });

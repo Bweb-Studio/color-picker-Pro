@@ -5,8 +5,15 @@ Pipette à couleurs de bureau pour Windows : capture d'une couleur sur n'importe
 ## Raccourcis
 
 - `Espace` : démarrer ou arrêter la capture
-- `Ctrl+Maj+Espace` : pareil, depuis n'importe quel logiciel
+- `Ctrl+Maj+Espace` : pareil, depuis n'importe quel logiciel (modifiable dans les réglages)
 - `Échap` : arrêter la capture
+
+## Réglages (roue dentée)
+
+- Copie automatique de la couleur capturée : non, HEX, `rgb()` ou `hsl()`
+- Raccourci de capture
+- Rester près de l'horloge quand on ferme la fenêtre
+- Lancer avec Windows, fenêtre cachée
 
 ## Développement
 

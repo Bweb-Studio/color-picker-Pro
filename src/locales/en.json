@@ -4,9 +4,9 @@
     "clearHistory": "Clear History",
     "updateTitle": "Update",
     "updateNote1": "What's new?",
-    "updateNote2": "The picker works on all your screens and reads the exact pixel, even with Windows scaling.",
-    "updateNote3": "Images now give their dominant colors.",
-    "updateNote4": "Dark mode is remembered, color names are translated, and many bugs are fixed.",
+    "updateNote2": "The picked color is copied automatically, in the format of your choice.",
+    "updateNote3": "New icon near the clock, start with Windows and custom shortcut (gear menu).",
+    "updateNote4": "Your colors are kept after closing, even unpinned ones.",
     "updateOk": "Awesome!",
     "savePalette": "Save Palette",
     "paletteName": "Palette Name...",
@@ -40,6 +40,19 @@
     "dragToMove": "Drag to move, click to open",
     "deleteSelection": "Delete selection",
     "clickToCopy": "Click to copy",
-    "dragToReorder": "Drag to reorder"
+    "dragToReorder": "Drag to reorder",
+    "settings": "Settings",
+    "autoCopy": "Copy automatically",
+    "off": "Off",
+    "keepInTray": "Keep near the clock when closed",
+    "openAtLogin": "Start with Windows",
+    "shortcut": "Capture shortcut",
+    "resetShortcut": "Reset",
+    "pressShortcut": "Press the keys…",
+    "shortcutHint": "Use Ctrl or Alt with another key. Esc to cancel.",
+    "shortcutTaken": "This shortcut is already in use. The previous one was kept.",
+    "keyCtrl": "Ctrl",
+    "keyShift": "Shift",
+    "keySpace": "Space"
   }
 }

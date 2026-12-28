@@ -4,9 +4,9 @@
     "clearHistory": "Verlauf löschen",
     "updateTitle": "Update",
     "updateNote1": "Was gibt's Neues?",
-    "updateNote2": "Die Pipette funktioniert auf allen Bildschirmen und liest das exakte Pixel, auch bei Windows-Skalierung.",
-    "updateNote3": "Bilder liefern jetzt ihre dominanten Farben.",
-    "updateNote4": "Der Dunkelmodus wird gespeichert, Farbnamen sind übersetzt und viele Fehler behoben.",
+    "updateNote2": "Die aufgenommene Farbe wird automatisch im gewünschten Format kopiert.",
+    "updateNote3": "Neues Symbol neben der Uhr, Start mit Windows und eigenes Tastenkürzel (Zahnrad-Menü).",
+    "updateNote4": "Ihre Farben bleiben nach dem Schließen erhalten, auch nicht angeheftete.",
     "updateOk": "Klasse!",
     "savePalette": "Palette speichern",
     "paletteName": "Palettenname...",
@@ -40,6 +40,19 @@
     "dragToMove": "Ziehen zum Verschieben, Klicken zum Öffnen",
     "deleteSelection": "Auswahl löschen",
     "clickToCopy": "Zum Kopieren klicken",
-    "dragToReorder": "Zum Umordnen ziehen"
+    "dragToReorder": "Zum Umordnen ziehen",
+    "settings": "Einstellungen",
+    "autoCopy": "Automatisch kopieren",
+    "off": "Aus",
+    "keepInTray": "Beim Schließen neben der Uhr behalten",
+    "openAtLogin": "Mit Windows starten",
+    "shortcut": "Tastenkürzel für die Aufnahme",
+    "resetShortcut": "Zurücksetzen",
+    "pressShortcut": "Tasten drücken…",
+    "shortcutHint": "Strg oder Alt mit einer weiteren Taste. Esc zum Abbrechen.",
+    "shortcutTaken": "Dieses Tastenkürzel ist bereits belegt. Das vorherige bleibt aktiv.",
+    "keyCtrl": "Strg",
+    "keyShift": "Umschalt",
+    "keySpace": "Leertaste"
   }
 }

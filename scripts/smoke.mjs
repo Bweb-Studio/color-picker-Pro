@@ -32,6 +32,21 @@ try {
     const overlay = pages.find(t => t.url.endsWith('#/overlay'));
 
     await waitFor(`interface en version ${version}`, () => evaluate(main, `document.body.innerText.includes('v${version}')`));
+    // Icône près de l'horloge, réglages et démarrage avec Windows
+    for (const name of ['keepInTray', 'openAtLogin']) {
+        await waitFor(`réglage ${name} activé`, () => evaluate(main, `window.electronAPI.setSetting('${name}', true).then(s => s.${name})`));
+    }
+    await evaluate(main, 'window.electronAPI.close()');
+    await new Promise(r => setTimeout(r, 1500));
+    await waitFor("fermeture : l'app reste active", () => evaluate(main, 'true'));
+    for (const name of ['keepInTray', 'openAtLogin']) {
+        await waitFor(`réglage ${name} désactivé`, () => evaluate(main, `window.electronAPI.setSetting('${name}', false).then(s => !s.${name})`));
+    }
+
+    for (const shortcut of ['CommandOrControl+Alt+F9', '']) {
+        await waitFor(`raccourci ${shortcut || "d'origine"} accepté`, () => evaluate(main, `window.electronAPI.setShortcut('${shortcut}').then(s => s.accepted)`));
+    }
+
     await evaluate(main, 'window.electronAPI.startPicking()');
     await waitFor("écran capturé", () => evaluate(overlay, `document.querySelector('canvas')?.dataset.ready === 'true'`));
     await evaluate(main, 'window.electronAPI.stopPicking()');

@@ -12,6 +12,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setMode: (mode) => ipcRenderer.invoke('set-mode', mode),
     moveWindow: (x, y) => ipcRenderer.send('window-move', { x, y }),
 
+    getSettings: () => ipcRenderer.invoke('get-settings'),
+    setSetting: (name, value) => ipcRenderer.invoke('set-setting', name, value),
+    pauseShortcut: () => ipcRenderer.invoke('pause-shortcut'),
+    resumeShortcut: () => ipcRenderer.invoke('resume-shortcut'),
+    setShortcut: (accelerator) => ipcRenderer.invoke('set-shortcut', accelerator),
+    setLanguage: (language) => ipcRenderer.send('set-language', language),
+    copyText: (text) => ipcRenderer.send('copy-text', text),
+
     startPicking: () => ipcRenderer.invoke('start-picking'),
     stopPicking: () => ipcRenderer.invoke('stop-picking'),
     colorPicked: (hex) => ipcRenderer.invoke('color-picked', hex),

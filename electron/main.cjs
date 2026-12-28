@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, screen, globalShortcut, dialog, desktopCapturer, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, globalShortcut, dialog, desktopCapturer, nativeImage, clipboard, Tray, Menu } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { autoUpdater } = require('electron-updater');
@@ -17,7 +18,17 @@ const WEB_PREFERENCES = {
     contextIsolation: true
 };
 
+// Lancée par Windows à l'ouverture de session : l'app démarre sans fenêtre
+const HIDDEN_ARG = '--hidden';
+const UPDATE_CHECK_INTERVAL = 6 * 60 * 60 * 1000;
+
+// Une seule instance : relancer l'app rouvre la fenêtre existante
+const isFirstInstance = app.requestSingleInstanceLock();
+if (!isFirstInstance) app.exit();
+app.on('second-instance', () => showMainWindow());
+
 let mainWindow;
+let tray;
 const overlayWindows = new Map(); // id d'écran -> fenêtre de capture
 let isPicking = false;
 let isQuitting = false;
@@ -26,6 +37,118 @@ let isQuitting = false;
 let isMinimized = false;
 let expandedBounds = { x: null, y: null, width: 340, height: 600 };
 let minimizedBounds = { x: null, y: null, width: 60, height: 60 };
+
+// --- RÉGLAGES ---
+const settingsPath = () => path.join(app.getPath('userData'), 'settings.json');
+const DEFAULT_SHORTCUT = 'CommandOrControl+Shift+Space';
+let shortcut = DEFAULT_SHORTCUT; // lance ou arrête la capture depuis n'importe quel logiciel
+let keepInTray = false; // la croix cache la fenêtre au lieu de quitter
+let language = null; // langue choisie dans l'interface
+
+function loadSettings() {
+    try {
+        const saved = JSON.parse(fs.readFileSync(settingsPath(), 'utf8'));
+        keepInTray = saved.keepInTray === true;
+        if (typeof saved.shortcut === 'string') shortcut = saved.shortcut;
+    } catch { /* premier lancement ou fichier illisible */ }
+}
+
+function saveSettings() {
+    try {
+        fs.writeFileSync(settingsPath(), JSON.stringify({ keepInTray, shortcut }));
+    } catch (e) {
+        console.error('Réglages non enregistrés', e);
+    }
+}
+
+// Renvoie false si la combinaison est invalide ou déjà prise par un autre logiciel
+function registerShortcut(accelerator) {
+    try {
+        return globalShortcut.register(accelerator, () => {
+            if (isPicking) executeStopPicking();
+            else executeStartPicking();
+        });
+    } catch {
+        return false;
+    }
+}
+
+const getSettings = () => ({
+    keepInTray,
+    shortcut,
+    isDefaultShortcut: shortcut === DEFAULT_SHORTCUT,
+    openAtLogin: app.getLoginItemSettings({ args: [HIDDEN_ARG] }).openAtLogin
+});
+
+ipcMain.handle('get-settings', getSettings);
+
+ipcMain.handle('set-setting', (event, name, value) => {
+    if (name === 'keepInTray') {
+        keepInTray = value === true;
+        saveSettings();
+    }
+    // En développement, on enregistrerait Electron lui-même au démarrage de Windows
+    if (name === 'openAtLogin' && app.isPackaged) {
+        app.setLoginItemSettings({ openAtLogin: value === true, args: [HIDDEN_ARG] });
+    }
+    return getSettings();
+});
+
+// Pendant la saisie d'un nouveau raccourci, l'ancien ne doit pas lancer une capture
+ipcMain.handle('pause-shortcut', () => globalShortcut.unregister(shortcut));
+ipcMain.handle('resume-shortcut', () => {
+    if (!globalShortcut.isRegistered(shortcut)) registerShortcut(shortcut);
+});
+
+// Sans argument, revient au raccourci d'origine
+ipcMain.handle('set-shortcut', (event, accelerator) => {
+    const next = accelerator || DEFAULT_SHORTCUT;
+    globalShortcut.unregister(shortcut);
+    const accepted = registerShortcut(next);
+    if (accepted) {
+        shortcut = next;
+        saveSettings();
+        updateTrayMenu();
+    } else {
+        registerShortcut(shortcut);
+    }
+    return { ...getSettings(), accepted };
+});
+
+ipcMain.on('set-language', (event, lang) => {
+    language = lang;
+    updateTrayMenu();
+});
+
+// --- ICÔNE PRÈS DE L'HORLOGE ---
+function showMainWindow() {
+    if (!mainWindow) return;
+    mainWindow.show();
+    mainWindow.focus();
+}
+
+function hideToTray() {
+    if (isPicking) executeStopPicking();
+    mainWindow?.hide();
+}
+
+function updateTrayMenu() {
+    if (!tray) return;
+    const t = getTranslation();
+    tray.setContextMenu(Menu.buildFromTemplate([
+        { label: t.trayOpen, click: showMainWindow },
+        { label: t.trayCapture, accelerator: shortcut, click: executeStartPicking },
+        { type: 'separator' },
+        { label: t.trayQuit, click: () => app.quit() }
+    ]));
+}
+
+function createTray(icon) {
+    tray = new Tray(icon);
+    tray.setToolTip('Color Picker Pro');
+    tray.on('click', showMainWindow);
+    updateTrayMenu();
+}
 
 function createWindow() {
     const { width, height } = screen.getPrimaryDisplay().workAreaSize;
@@ -62,6 +185,7 @@ function createWindow() {
         resizable: false,
         alwaysOnTop: true, // BASE LEVEL
         skipTaskbar: false,
+        show: !process.argv.includes(HIDDEN_ARG),
         icon: appIcon || iconPath, // Custom icon for taskbar
         webPreferences: WEB_PREFERENCES
     });
@@ -70,6 +194,16 @@ function createWindow() {
     mainWindow.loadURL(APP_URL);
 
     syncOverlays();
+    const trayIcon = appIcon && !appIcon.isEmpty()
+        ? appIcon
+        : nativeImage.createFromPath(iconPath.replace(/\.ico$/, '.png')).resize({ width: 32 });
+    if (!trayIcon.isEmpty()) createTray(trayIcon);
+
+    mainWindow.on('close', (e) => {
+        if (isQuitting || !keepInTray || !tray) return;
+        e.preventDefault();
+        hideToTray();
+    });
 
     // Position Tracking
     mainWindow.on('move', () => {
@@ -178,7 +312,10 @@ ipcMain.on('window-move', (event, { x, y }) => {
     } catch { /* fenêtre en cours de fermeture */ }
 });
 
-ipcMain.handle('close-app', () => { app.quit(); });
+ipcMain.handle('close-app', () => {
+    if (keepInTray && tray) hideToTray();
+    else app.quit();
+});
 
 
 // PICKING LOGIC
@@ -222,6 +359,7 @@ async function executeStartPicking() {
         // Ensure Main Window is ABOVE overlay
         if (mainWindow) {
             mainWindow.setAlwaysOnTop(true, 'screen-saver');
+            if (!mainWindow.isVisible()) mainWindow.showInactive(); // cachée près de l'horloge
             mainWindow.moveTop();
             mainWindow.webContents.send('start-picking-ui'); // Tell frontend picking started
         }
@@ -253,23 +391,24 @@ ipcMain.handle('color-picked', (event, hex) => {
     if (mainWindow) mainWindow.webContents.send('color-selected', hex);
 });
 
+// Le presse-papiers du navigateur est refusé quand la fenêtre n'a pas le focus (pendant une capture)
+ipcMain.on('copy-text', (event, text) => clipboard.writeText(String(text)));
+
 ipcMain.on('hover-color', (event, hex) => {
     if (mainWindow) mainWindow.webContents.send('color-hover', hex);
 });
 
 // --- GLOBAL SHORTCUTS ---
 app.whenReady().then(() => {
+    if (!isFirstInstance) return;
+    loadSettings();
     createWindow();
 
     screen.on('display-added', syncOverlays);
     screen.on('display-removed', syncOverlays);
     screen.on('display-metrics-changed', syncOverlays);
 
-    // GLOBAL SHORTCUT: Ctrl+Shift+Space to toggle picking
-    globalShortcut.register('CommandOrControl+Shift+Space', () => {
-        if (isPicking) executeStopPicking();
-        else executeStartPicking();
-    });
+    registerShortcut(shortcut);
 });
 
 app.on('before-quit', () => { isQuitting = true; });
@@ -287,39 +426,54 @@ const locales = {
         updateReadyTitle: 'Update Ready',
         updateReadyMsg: 'The update has been downloaded.',
         updateReadyDetail: 'The application will restart to install the update.',
-        restartBtn: 'Restart Now'
+        restartBtn: 'Restart Now',
+        trayOpen: 'Open',
+        trayCapture: 'Pick a color',
+        trayQuit: 'Quit'
     },
     fr: {
         laterBtn: 'Plus tard',
         updateReadyTitle: 'Mise à jour prête',
         updateReadyMsg: 'La mise à jour a été téléchargée.',
         updateReadyDetail: "L'application va redémarrer pour installer la mise à jour.",
-        restartBtn: 'Redémarrer maintenant'
+        restartBtn: 'Redémarrer maintenant',
+        trayOpen: 'Ouvrir',
+        trayCapture: 'Capturer une couleur',
+        trayQuit: 'Quitter'
     },
     es: {
         laterBtn: 'Más tarde',
         updateReadyTitle: 'Actualización Lista',
         updateReadyMsg: 'La actualización se ha descargado.',
         updateReadyDetail: 'La aplicación se reiniciará para instalar la actualización.',
-        restartBtn: 'Reiniciar Ahora'
+        restartBtn: 'Reiniciar Ahora',
+        trayOpen: 'Abrir',
+        trayCapture: 'Capturar un color',
+        trayQuit: 'Salir'
     },
     de: {
         laterBtn: 'Später',
         updateReadyTitle: 'Update Bereit',
         updateReadyMsg: 'Das Update wurde heruntergeladen.',
         updateReadyDetail: 'Die Anwendung wird neu gestartet, um das Update zu installieren.',
-        restartBtn: 'Jetzt Neustarten'
+        restartBtn: 'Jetzt Neustarten',
+        trayOpen: 'Öffnen',
+        trayCapture: 'Farbe aufnehmen',
+        trayQuit: 'Beenden'
     }
 };
 
 const getTranslation = () => {
-    let lang = app.getLocale().substring(0, 2);
+    let lang = (language || app.getLocale()).substring(0, 2);
     if (!locales[lang]) lang = 'en';
     return locales[lang];
 };
 
+let isUpdateReady = false;
 autoUpdater.on('update-downloaded', () => {
-    if (!mainWindow) return;
+    if (!mainWindow || isUpdateReady) return;
+    isUpdateReady = true;
+    showMainWindow();
     const t = getTranslation();
     dialog.showMessageBox(mainWindow, {
         type: 'info',
@@ -339,7 +493,9 @@ autoUpdater.on('error', (err) => console.error('Erreur de mise à jour:', err));
 
 // Check for updates after app start (only in production)
 app.whenReady().then(() => {
-    if (app.isPackaged) {
-        setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 3000);
+    if (app.isPackaged && isFirstInstance) {
+        const check = () => { if (!isUpdateReady) autoUpdater.checkForUpdates().catch(() => {}); };
+        setTimeout(check, 3000);
+        setInterval(check, UPDATE_CHECK_INTERVAL); // l'app peut rester ouverte des jours
     }
 });

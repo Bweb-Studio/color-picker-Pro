@@ -4,9 +4,9 @@
     "clearHistory": "Effacer l'historique",
     "updateTitle": "Mise à jour",
     "updateNote1": "Quoi de neuf ?",
-    "updateNote2": "La pipette marche sur tous vos écrans et lit le pixel exact, même avec le zoom Windows.",
-    "updateNote3": "Les images donnent maintenant leurs couleurs dominantes.",
-    "updateNote4": "Mode sombre mémorisé, noms de couleurs traduits et nombreux bugs corrigés.",
+    "updateNote2": "La couleur capturée est copiée automatiquement, dans le format de votre choix.",
+    "updateNote3": "Nouvelle icône près de l'horloge, et lancement avec Windows en option (menu roue dentée).",
+    "updateNote4": "Vos couleurs restent après la fermeture, même non épinglées.",
     "updateOk": "Génial !",
     "savePalette": "Sauvegarder la palette",
     "paletteName": "Nom de la palette...",
@@ -40,6 +40,11 @@
     "dragToMove": "Glisser pour déplacer, cliquer pour ouvrir",
     "deleteSelection": "Supprimer la sélection",
     "clickToCopy": "Cliquez pour copier",
-    "dragToReorder": "Glisser pour réorganiser"
+    "dragToReorder": "Glisser pour réorganiser",
+    "settings": "Réglages",
+    "autoCopy": "Copie automatique",
+    "off": "Non",
+    "keepInTray": "Rester près de l'horloge à la fermeture",
+    "openAtLogin": "Lancer avec Windows"
   }
 }

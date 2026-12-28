@@ -4,9 +4,9 @@
     "clearHistory": "Borrar historial",
     "updateTitle": "Actualización",
     "updateNote1": "¿Qué hay de nuevo?",
-    "updateNote2": "El cuentagotas funciona en todas tus pantallas y lee el píxel exacto, incluso con el escalado de Windows.",
-    "updateNote3": "Las imágenes ahora dan sus colores dominantes.",
-    "updateNote4": "El modo oscuro se recuerda, los nombres de colores están traducidos y se corrigieron muchos errores.",
+    "updateNote2": "El color capturado se copia automáticamente, en el formato que elijas.",
+    "updateNote3": "Nuevo icono junto al reloj e inicio con Windows opcional (menú de engranaje).",
+    "updateNote4": "Tus colores se conservan al cerrar, incluso sin fijar.",
     "updateOk": "¡Genial!",
     "savePalette": "Guardar Paleta",
     "paletteName": "Nombre de la paleta...",
@@ -40,6 +40,11 @@
     "dragToMove": "Arrastra para mover, haz clic para abrir",
     "deleteSelection": "Eliminar la selección",
     "clickToCopy": "Haz clic para copiar",
-    "dragToReorder": "Arrastra para reordenar"
+    "dragToReorder": "Arrastra para reordenar",
+    "settings": "Ajustes",
+    "autoCopy": "Copia automática",
+    "off": "No",
+    "keepInTray": "Mantener junto al reloj al cerrar",
+    "openAtLogin": "Iniciar con Windows"
   }
 }

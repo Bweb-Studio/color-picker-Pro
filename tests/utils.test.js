@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { hexToRgb, hslToRgb, rgbToHex, rgbToHslExact } from '../src/utils/colorUtils.js';
 import { getColorName } from '../src/utils/colorNaming.js';
 import { extractPalette } from '../src/utils/extractPalette.js';
+import { formatColor } from '../src/utils/copyFormats.js';
 import { exportPalette } from '../src/utils/exporters.js';
 
 const options = { language: 'fr', gradientLabel: 'Dégradé' };
@@ -46,4 +47,11 @@ test("l'extraction renvoie les couleurs dominantes et ignore le transparent", ()
     const data = [...fill(500, [0, 0, 0, 0]), ...fill(30, [255, 0, 0, 255]), ...fill(60, [0, 0, 255, 255]), ...fill(5, [230, 2, 2, 255])];
     assert.deepEqual(extractPalette(data), ['#0000ff', '#ff0000']);
     assert.deepEqual(extractPalette(fill(10, [0, 0, 0, 0])), []);
+});
+
+test('la copie automatique donne un texte prêt à coller en CSS', () => {
+    assert.equal(formatColor('#ff8800', 'hex'), '#FF8800');
+    assert.equal(formatColor('#ff8800', 'rgb'), 'rgb(255, 136, 0)');
+    assert.equal(formatColor('#ff8800', 'hsl'), 'hsl(32, 100%, 50%)');
+    assert.equal(formatColor('#ff8800', 'off'), null);
 });

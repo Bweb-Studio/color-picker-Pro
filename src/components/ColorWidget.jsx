@@ -1,14 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Save } from 'lucide-react';
-import { EyeDropperIcon, MoonIcon, SunIcon, XMarkIcon, MinusIcon, ClipboardDocumentIcon, StopIcon, ArrowPathIcon, ArrowDownTrayIcon, FolderIcon, GlobeAltIcon } from '@heroicons/react/24/outline';
+import { EyeDropperIcon, MoonIcon, SunIcon, XMarkIcon, MinusIcon, ClipboardDocumentIcon, StopIcon, ArrowPathIcon, ArrowDownTrayIcon, FolderIcon, GlobeAltIcon, Cog6ToothIcon } from '@heroicons/react/24/outline';
 import { hexToRgb, rgbToHsl, rgbToCmyk, getContrastColor } from '../utils/colorUtils';
 import { getColorName } from '../utils/colorNaming';
 import { extractPalette } from '../utils/extractPalette';
 import { exportPalette } from '../utils/exporters';
 import { LANGUAGES } from '../i18n';
+import { COPY_FORMATS, formatColor } from '../utils/copyFormats';
 import HistoryList from './HistoryList';
 import ColorMixer from './ColorMixer';
+import SettingsMenu from './SettingsMenu';
 
 const MAX_HISTORY = 50;
 const MAX_IMAGE_SIDE = 200; // côté de la miniature analysée pour extraire les couleurs
@@ -58,10 +60,15 @@ const ColorWidget = ({ onMinimize }) => {
     const { t, i18n } = useTranslation();
     const language = (i18n.language || 'en').slice(0, 2);
     const [showLangMenu, setShowLangMenu] = useState(false);
+    const [showSettings, setShowSettings] = useState(false);
+    const [copyFormat, setCopyFormat] = useState(() => {
+        const saved = localStorage.getItem('color-picker-copy-format');
+        return COPY_FORMATS.includes(saved) ? saved : 'hex';
+    });
     const [showUpdateModal, setShowUpdateModal] = useState(() => localStorage.getItem('lastSeenVersion') !== __APP_VERSION__);
-    const [color, setColor] = useState('#ffffff');
-    // Array<{ hex, pinned, isGradient?, colors?, sourceImage? }> ; seules les épinglées survivent au redémarrage
-    const [history, setHistory] = useState(() => normalizeItems(readList('color-picker-history')).filter(i => i.pinned));
+    // Array<{ hex, pinned, isGradient?, colors?, sourceImage? }>
+    const [history, setHistory] = useState(() => normalizeItems(readList('color-picker-history')));
+    const [color, setColor] = useState(() => history[0]?.hex || '#ffffff');
     const [isDark, setIsDark] = useState(() => localStorage.getItem('color-picker-dark') === 'true');
     const [copied, setCopied] = useState(null);
     const copiedTimer = useRef(null);
@@ -81,10 +88,19 @@ const ColorWidget = ({ onMinimize }) => {
     useEffect(() => localStorage.setItem('color-picker-history', JSON.stringify(history)), [history]);
     useEffect(() => localStorage.setItem('color-picker-palettes', JSON.stringify(savedPalettes)), [savedPalettes]);
 
+    useEffect(() => localStorage.setItem('color-picker-copy-format', copyFormat), [copyFormat]);
+    useEffect(() => window.electronAPI?.setLanguage(language), [language]);
+
     useEffect(() => {
         localStorage.setItem('color-picker-dark', String(isDark));
         document.documentElement.classList.toggle('dark', isDark);
     }, [isDark]);
+
+    const flashCopied = (type) => {
+        setCopied(type);
+        clearTimeout(copiedTimer.current);
+        copiedTimer.current = setTimeout(() => setCopied(null), 1500);
+    };
 
     const startPicking = async () => { setIsPicking(true); if (window.electronAPI) await window.electronAPI.startPicking(); };
     const stopPicking = async () => { setIsPicking(false); if (window.electronAPI) await window.electronAPI.stopPicking(); };
@@ -114,12 +130,17 @@ const ColorWidget = ({ onMinimize }) => {
             window.electronAPI.onColorSelected((hex) => {
                 setColor(hex);
                 setHistory(prev => addColors(prev, [{ hex, pinned: false }]));
+                const text = formatColor(hex, copyFormat);
+                if (text) {
+                    window.electronAPI.copyText(text);
+                    flashCopied('auto');
+                }
             }),
             window.electronAPI.onStartPickingUI(() => setIsPicking(true)),
             window.electronAPI.onStopPickingUI(() => setIsPicking(false)),
         ];
         return () => unsubscribe.forEach(remove => remove());
-    }, []);
+    }, [copyFormat]);
 
     const handleMinimizeApp = async () => {
         if (isPicking) await stopPicking();
@@ -271,9 +292,7 @@ const ColorWidget = ({ onMinimize }) => {
 
     const copyToClipboard = (text, type) => {
         navigator.clipboard.writeText(text);
-        setCopied(type);
-        clearTimeout(copiedTimer.current);
-        copiedTimer.current = setTimeout(() => setCopied(null), 1500);
+        flashCopied(type);
     };
 
     const isGradientColor = color.includes('gradient');
@@ -417,6 +436,12 @@ const ColorWidget = ({ onMinimize }) => {
                             </div>
                         )}
                     </div>
+                    <div className="relative">
+                        <button onClick={() => setShowSettings(!showSettings)} title={t('settings')} className="p-1 hover:bg-gray-200 dark:hover:bg-neutral-700 rounded text-gray-900 dark:text-white transition-colors">
+                            <Cog6ToothIcon className="w-4 h-4" />
+                        </button>
+                        {showSettings && <SettingsMenu copyFormat={copyFormat} onCopyFormatChange={setCopyFormat} onClose={() => setShowSettings(false)} />}
+                    </div>
                     <button onClick={() => setIsDark(!isDark)} className="p-1 hover:bg-gray-200 dark:hover:bg-neutral-700 rounded text-gray-900 dark:text-white transition-colors">
                         {isDark ? <SunIcon className="w-4 h-4" /> : <MoonIcon className="w-4 h-4" />}
                     </button>
@@ -480,7 +505,7 @@ const ColorWidget = ({ onMinimize }) => {
                                 {copied === 'main' ? t('copied') : isGradientColor ? `background: ${color};` : color.toUpperCase()}
                             </div>
                             <div className="text-sm font-bold opacity-90 drop-shadow-sm truncate w-full" style={{ color: textColor }}>
-                                {isGradientColor ? t('gradient') : getColorName(color, language)}
+                                {copied === 'auto' ? t('copied') : isGradientColor ? t('gradient') : getColorName(color, language)}
                             </div>
                         </div>
                     )}

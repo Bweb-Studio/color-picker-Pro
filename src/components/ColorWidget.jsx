@@ -670,6 +670,12 @@ const ColorWidget = ({ onMinimize }) => {
                     onEditColor={setEditingColor}
                 />
             </div>
+
+            {/* Footer */}
+            <div className="py-1.5 text-center text-[10px] text-gray-500 dark:text-gray-400 bg-gray-50 dark:bg-neutral-800 border-t border-gray-200 dark:border-neutral-700 flex-shrink-0">
+                {t('poweredBy')}{' '}
+                <a href="https://bweb-studio.bwebstudio.workers.dev/" target="_blank" rel="noreferrer" className="font-bold hover:underline">Bweb Studio</a>
+            </div>
         </div>
     );
 };

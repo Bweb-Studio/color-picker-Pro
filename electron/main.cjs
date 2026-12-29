@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, screen, globalShortcut, dialog, desktopCapturer, nativeImage, clipboard, Tray, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, globalShortcut, dialog, desktopCapturer, nativeImage, clipboard, Tray, Menu, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
@@ -11,6 +11,9 @@ autoUpdater.autoInstallOnAppQuit = true;
 const APP_URL = app.isPackaged
     ? pathToFileURL(path.join(app.getAppPath(), 'dist', 'index.html')).href
     : 'http://localhost:5173/';
+
+// Seule adresse que l'app peut ouvrir, dans le navigateur de l'utilisateur
+const STUDIO_URL = 'https://bweb-studio.bwebstudio.workers.dev/';
 
 const WEB_PREFERENCES = {
     preload: path.join(__dirname, 'preload.cjs'),
@@ -230,7 +233,10 @@ function lockNavigation(win) {
     win.webContents.on('will-navigate', (event, url) => {
         if (url.split('#')[0] !== APP_URL) event.preventDefault();
     });
-    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    win.webContents.setWindowOpenHandler(({ url }) => {
+        if (url === STUDIO_URL) shell.openExternal(url);
+        return { action: 'deny' };
+    });
 }
 
 function createOverlay(display) {
